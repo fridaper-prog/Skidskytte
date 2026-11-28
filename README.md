@@ -24,16 +24,16 @@ Alla tabeller kan sorteras genom att klicka på kolumnrubrikerna. Filter för di
 
 ### Datakälla och behörighet
 
-IBU:s API på `biathlonresults.com/modules/sportapi/api` svarar i dag med **401 Unauthorized** utan behörighet. Tills behörighet finns visar sajten **demodata** med påhittade åkare (`node scripts/generate-demo.mjs`). Det framgår tydligt med en banner på sajten.
+Hämtaren tar bara världscupen: nivå 1 i IBU:s API och event-id som innehåller `WRLCP`, t.ex. `BT2627SWRLCP01`. IBU-cupen (nivå 2) och juniorcupen räknas inte.
+
+IBU:s API på `biathlonresults.com/modules/sportapi/api` kräver ett `apikey`-huvud. Utan det svarar API:et **401 Unauthorized**. Tills nyckeln är inlagd visar sajten **demodata** med påhittade åkare. En banner på sajten säger det.
 
 Så kopplar du in riktig data:
 
-1. Skaffa åtkomst till IBU:s data, till exempel genom att kontakta IBU eller via en licensierad dataleverantör.
-2. I repots *Settings → Secrets and variables → Actions*, lägg till:
-   - Secret `IBU_API_HEADERS`: HTTP-huvudena som behövs, som JSON, t.ex. `{"Authorization":"Bearer <token>"}`.
-   - Variabel `IBU_API_BASE` (valfri): en annan bas-URL om din åtkomst går via en annan adress med samma API-format.
-   - Variabel `IBU_SEASON` (valfri): säsongs-id, t.ex. `2627`. Standard är innevarande säsong.
-3. Kör arbetsflödet manuellt (*Actions → Uppdatera data och publicera → Run workflow*).
+1. Hämta nyckeln: öppna biathlonresults.com i en datorwebbläsare och öppna utvecklarverktygen (F12). Under fliken **Network** väljer du ett anrop till `sportapi`. Kopiera värdet på `apikey` under *Request Headers*.
+2. I repots *Settings → Secrets and variables → Actions*, lägg till secret **`IBU_API_KEY`** med det värdet.
+   - Valfritt: variabeln `IBU_SEASON` (t.ex. `2627`). Standard är innevarande säsong.
+3. Kör arbetsflödet manuellt (*Actions → Uppdatera data och publicera → Run workflow*). Därefter körs det varje timme under säsongen.
 
 Om din källa har ett annat format: skriv ett eget skript som producerar samma `data/season.json` (se nedan). Resten av sajten fungerar oförändrad.
 
@@ -63,8 +63,10 @@ Om din källa har ett annat format: skriv ett eget skript som producerar samma `
 ## Köra lokalt
 
 ```sh
-node scripts/generate-demo.mjs        # skapar demodata
-python3 -m http.server 8000           # öppna http://localhost:8000
+node scripts/generate-demo.mjs                 # skapar demodata
+IBU_API_KEY=... node scripts/fetch-ibu.mjs     # hämtar riktig världscupsdata
+python3 -m http.server 8000                    # öppna http://localhost:8000
+node scripts/build-artifact.mjs dist           # fristående sida (allt inlinat) i dist/
 ```
 
 ## Publicera
