@@ -10,8 +10,7 @@
 //
 //   node scripts/fetch-wikipedia.mjs [säsong, t.ex. 2026/27]
 
-import { writeFileSync } from 'node:fs';
-import { STAGES, parseTime, parseShootings, pointsFor, round1 } from './lib/common.mjs';
+import { STAGES, parseTime, parseShootings, pointsFor, round1, writeSeason } from './lib/common.mjs';
 
 function currentSeason(d = new Date()) {
   const y = d.getUTCFullYear();
@@ -210,10 +209,10 @@ async function main() {
     delete r.article; delete r.eventIndex;
   }
   all.sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
-  writeFileSync('data/season.json', JSON.stringify({
+  await writeSeason('data/season.json', {
     season: SEASON, seasonId: SEASON.replace('/', ''), source: 'wikipedia', updated: new Date().toISOString(),
     coverage: { analysis: false, notes }, athletes, races: all,
-  }));
+  });
   const doneRaces = all.filter((r) => r.status === 'done');
   console.log(`Klart: ${doneRaces.length} avgjorda lopp av ${all.length}. ${Object.keys(athletes).length} åkare.`);
   for (const r of doneRaces) console.log(`  ${r.date} ${r.gender} ${r.discipline} ${r.location}: ${r.results.length} resultat, vinnare ${athletes[r.results[0].a]?.name}`);

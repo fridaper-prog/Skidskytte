@@ -11,8 +11,8 @@
 //
 //   node scripts/fetch-ibu.mjs
 
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { STAGES, parseTime, parseShootings, pointsFor, round1 } from './lib/common.mjs';
+import { readFileSync, existsSync } from 'node:fs';
+import { STAGES, parseTime, parseShootings, pointsFor, round1, writeSeason } from './lib/common.mjs';
 
 const BASE = (process.env.IBU_API_BASE || 'https://biathlonresults.com/modules/sportapi/api').replace(/\/$/, '');
 let HEADERS = {};
@@ -105,10 +105,10 @@ async function main() {
   }
 
   races.sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
-  writeFileSync('data/season.json', JSON.stringify({
+  await writeSeason('data/season.json', {
     season: `20${SEASON.slice(0, 2)}/${SEASON.slice(2)}`, seasonId: SEASON, source: 'ibu',
     updated: new Date().toISOString(), athletes, races,
-  }));
+  });
   console.log(`Klart: ${races.filter((r) => r.status === 'done').length} lopp med resultat, ${races.length} totalt.`);
 }
 

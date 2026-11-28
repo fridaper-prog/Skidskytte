@@ -37,3 +37,20 @@ export function parseShootings(str) {
 }
 
 export const round1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
+
+// Skriver säsongsfilen bara om innehållet (utom tidsstämpeln) har ändrats,
+// så att det schemalagda arbetsflödet inte committar i onödan.
+export async function writeSeason(path, season) {
+  const { readFileSync, writeFileSync, existsSync } = await import('node:fs');
+  const strip = (s) => JSON.stringify({ ...s, updated: null });
+  if (existsSync(path)) {
+    try {
+      if (strip(JSON.parse(readFileSync(path, 'utf8'))) === strip(season)) {
+        console.log('Ingen ändring i datan.');
+        return false;
+      }
+    } catch { /* skriv över trasig fil */ }
+  }
+  writeFileSync(path, JSON.stringify(season));
+  return true;
+}
