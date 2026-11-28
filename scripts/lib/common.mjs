@@ -1,0 +1,39 @@
+// Gemensamma hjälpfunktioner för datahämtning och demodata.
+
+// IBU:s världscuppoäng för individuella lopp (plats 1–40).
+export const WC_POINTS = [90, 75, 60, 50, 45, 40, 36, 34, 32, 31,
+  30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11,
+  10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+
+export const pointsFor = (rank) => (rank >= 1 && rank <= WC_POINTS.length ? WC_POINTS[rank - 1] : 0);
+
+// Skjutställningar per disciplin: P = liggande, S = stående.
+export const STAGES = {
+  SP: ['P', 'S'],
+  PU: ['P', 'P', 'S', 'S'],
+  IN: ['P', 'S', 'P', 'S'],
+  SI: ['P', 'S', 'P', 'S'], // kort distans
+  MS: ['P', 'P', 'S', 'S'],
+};
+
+export const DISCIPLINE_NAMES = {
+  SP: 'Sprint', PU: 'Jaktstart', IN: 'Distans', SI: 'Kort distans', MS: 'Masstart',
+};
+
+// "1:02:03.4" | "35:12.3" | "+12.3" | "12.3" -> sekunder (eller null)
+export function parseTime(str) {
+  if (str == null) return null;
+  const s = String(str).trim().replace(/^\+/, '');
+  if (!s || !/^[\d:.,]+$/.test(s)) return null;
+  const parts = s.replace(',', '.').split(':').map(Number);
+  if (parts.some(Number.isNaN)) return null;
+  return parts.reduce((acc, p) => acc * 60 + p, 0);
+}
+
+// "0+1+0+2" -> [0,1,0,2]
+export function parseShootings(str) {
+  if (!str) return [];
+  return String(str).split('+').map((x) => Number.parseInt(x, 10)).filter((n) => !Number.isNaN(n));
+}
+
+export const round1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
