@@ -1,5 +1,5 @@
-import { DISC, DISC_SHORT, prepare, racesFor, aggregate, standings, nations, cumulative, ranked } from './stats.js';
-import { esc, el, fmtTime, fmtBehind, fmtPct, fmtNum, fmtSec, fmtDate, rankBadge, shotsHtml, barCell, table, lineChart } from './ui.js';
+import { DISC, DISC_SHORT, prepare, racesFor, aggregate, standings, nations, cumulative, ranked, RELAY_GROUP, RELAY_NAME, relaysFor, relayStandings, relayAthletes, relayShooting } from './stats.js';
+import { esc, el, fmtTime, fmtBehind, fmtPct, fmtNum, fmtSec, fmtDate, rankBadge, shotsHtml, relayShotsHtml, barCell, table, lineChart } from './ui.js';
 
 const app = document.getElementById('app');
 const store = {
@@ -409,7 +409,11 @@ function viewAthlete(id) {
   const s = aggregate(state.season, races).get(id);
   const rank = standings(state.season, a.gender ?? state.gender).find((x) => x.id === id)?._rank;
   app.append(header(esc(nameOf(id)), `<span class="nat">${esc(a.nat)}</span> &nbsp;<a href="${href('jamfor', id)}">Jämför med annan åkare</a>`, a.gender === 'M' ? 'Herrar' : 'Damer'));
-  if (!s) { app.append(card('Inga starter', '<p class="muted" style="margin:0">Inga avklarade lopp den här säsongen.</p>')); return; }
+  if (!s) {
+    const rel = (state.season.relays ?? []).filter((r) => r.status === 'done' && r.results.some((x) => x.team.some((t) => t.a === id)));
+    app.append(card(rel.length ? 'Stafetter' : 'Inga starter', rel.length ? `<div class="race-list" style="display:grid;gap:8px">${rel.map((r) => { const res = r.results.find((x) => x.team.some((t) => t.a === id)); return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtDate(r.date, true)}</span><span class="what">${esc(r.location)} · ${RELAY_NAME[r.category]}</span><span class="win">${res.rank ? `${res.rank}:a` : esc(res.irm ?? '')}</span></a>`; }).join('')}</div>` : '<p class="muted" style="margin:0">Inga avklarade lopp den här säsongen.</p>'));
+    return;
+  }
   const out = el('<div class="stack"></div>');
   out.append(tiles([
     ['Världscupen', rank ? `${rank}:a` : '–', `${s.pts} poäng`],
@@ -443,6 +447,18 @@ function viewAthlete(id) {
       { key: 'pts', label: 'VC-p', r: true, val: (t) => t.r.pts, html: (t) => t.r.pts },
     ],
   }), 'Åktid = placering i spåret'));
+  const myRelays = (state.season.relays ?? []).filter((r) => r.status === 'done').flatMap((r) => r.results.flatMap((res) => res.team.filter((t) => t.a === id).map((t) => ({ race: r, res, t }))));
+  if (myRelays.length) {
+    out.append(card('Stafetter', table({
+      rows: myRelays.reverse(), sortKey: 'date',
+      cols: [
+        { key: 'date', label: 'Datum', val: (x) => x.race.date, html: (x) => fmtDate(x.race.date) },
+        { key: 'race', label: 'Stafett', html: (x) => `<a href="${href('stafett', x.race.id)}">${esc(x.race.location)} · ${RELAY_NAME[x.race.category]}</a>`, sort: false },
+        { key: 'rank', label: 'Plac.', r: true, val: (x) => x.res.rank, html: (x) => rankBadge(x.res.rank), asc: true },
+        { key: 'sh', label: 'Skytte', html: (x) => relayShotsHtml(x.t.stages), sort: false },
+      ],
+    })));
+  }
   const discRows = Object.entries(s.byDisc).map(([k, d]) => ({ k, ...d, avg: d.ranks.length ? d.ranks.reduce((x, y) => x + y, 0) / d.ranks.length : null, best: d.ranks.length ? Math.min(...d.ranks) : null }));
   out.append(card('Per disciplin', table({
     rows: discRows, sortKey: 'pts',
@@ -530,12 +546,126 @@ function viewNations() {
   })));
 }
 
+
+// ---------- Stafett ----------
+
+const natCell = (nat) => `<span class="nat" style="font-size:12px;padding:1px 6px">${esc(nat)}</span>`;
+const teamNames = (res) => res.team.map((t) => `<a href="${href('akare', t.a)}">${esc(nameOf(t.a))}</a>`).join(' · ');
+const relayTitle = (r) => `${RELAY_NAME[r.category]}${r.km ? ` ${esc(r.km)}` : ''}`;
+const fmtPer = (x) => (x == null ? '–' : x.toFixed(2).replace('.', ','));
+
+function viewRelays(id) {
+  if (id) return viewRelay(id);
+  const f = (state.f.stafett ??= { g: state.gender === 'M' ? 'M' : 'W' });
+  const group = f.g;
+  const all = relaysFor(state.season, group);
+  const fin = all.filter((r) => r.status === 'done');
+  app.append(header('Stafett', 'Stafettcupen, lagens resultat och skyttet sträcka för sträcka.', 'Stafetter'));
+  const out = el('<div class="stack"></div>');
+  const fl = el('<div class="filters"></div>');
+  fl.append(segmented([['W', 'Damer'], ['M', 'Herrar'], ['MX', 'Mixed']], group, (v) => { f.g = v; render(false); }));
+  out.append(fl);
+  const st = relayStandings(state.season, group);
+  const swe = st.find((n) => n.nat === 'SWE');
+  const tot = st.reduce((a, n) => ({ spare: a.spare + n.spare, stages: a.stages + n.stages }), { spare: 0, stages: 0 });
+  out.append(tiles([
+    ['Avgjorda', `${fin.length} av ${all.length}`, group === 'MX' ? 'mixed och singelmixed' : 'stafetter'],
+    ['Leder stafettcupen', st[0] ? esc(st[0].nat) : '–', st[0] ? `${st[0].pts} p · ${st[0].wins} segrar` : ''],
+    ['Sverige', swe ? `${swe._rank}:a` : '–', swe ? `${swe.pts} p · ${swe.podiums} pallar` : 'inga resultat än'],
+    ['Extraskott', tot.stages ? fmtPer(tot.spare / tot.stages) : '–', 'per skjutning, hela fältet'],
+  ]));
+  out.append(card(group === 'MX' ? 'Mixedstafettcupen' : 'Stafettcupen', table({
+    rows: st, sortKey: 'pts', stick: true,
+    cols: [
+      { key: '_rank', label: '#', html: (r) => rankBadge(r._rank), asc: true },
+      { key: 'nat', label: 'Nation', html: (r) => `<b>${esc(r.nat)}</b>` },
+      { key: 'pts', label: 'Poäng', r: true, html: (r) => time(r.pts) },
+      { key: 'wins', label: 'Segrar', r: true },
+      { key: 'podiums', label: 'Pallar', r: true },
+      { key: 'avgRank', label: 'Snittplac.', r: true, html: (r) => fmtNum(r.avgRank), asc: true },
+      { key: 'sparePer', label: 'Extra/skj.', r: true, html: (r) => fmtPer(r.sparePer), asc: true },
+      { key: 'penPer', label: 'Straff/lopp', r: true, html: (r) => fmtNum(r.penPer), asc: true },
+      { key: 'starts', label: 'Starter', r: true, cls: 'hide-sm' },
+    ],
+  }), 'Poäng enligt världscupskalan. Extra = extraskott per skjutning'));
+  const list = el('<div class="race-list" style="display:grid;gap:8px"></div>');
+  list.innerHTML = all.map((r) => {
+    const w = r.results.find((x) => x.rank === 1);
+    const s = r.results.find((x) => x.nat === 'SWE');
+    return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtDate(r.date, true)}</span>
+      <span class="what">${esc(r.location)} · ${relayTitle(r)}${s?.rank ? ` <span class="muted" style="font-weight:400">· SWE ${s.rank}:a</span>` : ''}</span>
+      ${w ? `<span class="win"><span class="dot-gold"></span>${esc(w.nat)}</span>` : '<span class="badge">Kommande</span>'}</a>`;
+  }).join('') || '<p class="muted">Inga stafetter i kalendern.</p>';
+  out.append(card('Lopp', list));
+  const ath = relayAthletes(state.season, group).filter((a) => a.stages);
+  if (ath.length) {
+    out.append(card('Skyttet i stafett', table({
+      rows: ath, sortKey: 'sparePer', asc: true, stick: true, limit: 25,
+      cols: [
+        { key: 'legs', label: 'Str.', r: true },
+        { key: 'id', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
+        { key: 'sparePer', label: 'Extra/skj.', r: true, html: (r) => time(fmtPer(r.sparePer)), asc: true },
+        { key: 'cleanPct', label: 'Felfria', r: true, html: (r) => fmtPct(r.cleanPct, 0) },
+        { key: 'pen', label: 'Straff', r: true, asc: true },
+        { key: 'stages', label: 'Skjutn.', r: true, cls: 'hide-sm' },
+        { key: 'best', label: 'Bästa', r: true, asc: true, cls: 'hide-sm' },
+      ],
+    }), 'Felfria = skjutningar utan extraskott och straffrunda'));
+  }
+  app.append(out);
+}
+
+function viewRelay(id) {
+  const race = (state.season.relays ?? []).find((r) => r.id === id);
+  if (!race) { app.append(el('<p>Stafetten hittades inte. <a href="#stafett">Alla stafetter</a></p>')); return; }
+  const tab = document.querySelector('.tabs a[data-tab="stafett"]'); tab?.classList.add('on');
+  app.append(header(`${esc(race.location)} · ${relayTitle(race)}`, `${fmtDate(race.date, true)}${race.start ? ` · ${race.start.slice(11, 16)}` : ''}${race.order ? ` · startordning ${race.order === 'W-M' ? 'damer–herrar' : 'herrar–damer'}` : ''}`, 'Stafett'));
+  if (race.status !== 'done') { app.append(card('Inga resultat ännu', '<p class="muted" style="margin:0">Stafetten är inte avgjord. Resultaten kommer här efter målgång.</p>')); return; }
+  const out = el('<div class="stack"></div>');
+  if (race.partial) out.append(el('<div class="banner" style="margin:0">Hittills finns bara pallen. Hela resultatlistan med skytte fylls i när Wikipedia har uppdaterat loppet.</div>'));
+  const C = ['var(--gold)', 'var(--silver)', 'var(--bronze)'], L = ['Guld', 'Silver', 'Brons'];
+  const pod = race.results.filter((r) => r.rank && r.rank <= 3).sort((a, b) => a.rank - b.rank);
+  out.append(el(`<div class="podium">${pod.map((r) => `<div class="pod" style="--c:${C[r.rank - 1]}"><div class="place">${L[r.rank - 1]}</div>
+    <div class="who" style="font:700 22px var(--font-num)">${esc(r.nat)}</div><div class="team" style="min-width:0">${teamNames(r)}</div>
+    ${r.total != null ? `<div class="time" style="margin-top:6px">${r.rank === 1 ? fmtTime(r.total) : fmtBehind(r.behind)}</div>` : ''}</div>`).join('')}</div>`));
+  const rows = race.results.map((r) => ({ ...r, ...relayShooting(r) }));
+  const hasShoot = rows.some((r) => r.stages);
+  out.append(card('Resultat', table({
+    rows, sortKey: 'rank', asc: true, stick: true,
+    cols: [
+      { key: 'rank', label: '#', html: (r) => (r.rank ? rankBadge(r.rank) : `<span class="irm">${esc(r.irm ?? '')}</span>`), asc: true },
+      { key: 'nat', label: 'Lag', html: (r) => `<b>${esc(r.nat)}</b><span class="team">${teamNames(r)}</span>` },
+      ...(rows.some((r) => r.total != null) ? [{ key: 'total', label: 'Tid', r: true, html: (r) => time(r.rank === 1 ? fmtTime(r.total) : fmtBehind(r.behind)), asc: true }] : []),
+      ...(hasShoot ? [
+        { key: 'pen', label: 'Straff', r: true, asc: true },
+        { key: 'spare', label: 'Extra', r: true, asc: true },
+      ] : []),
+      { key: 'pts', label: 'P', r: true },
+    ],
+  })));
+  if (hasShoot) {
+    const legs = race.results.flatMap((r) => r.team.map((t, i) => ({ ...t, leg: i + 1, nat: r.nat, rank: r.rank, pen: t.stages.reduce((a, x) => a + x.pen, 0), spare: t.stages.reduce((a, x) => a + x.spare, 0) })));
+    out.append(card('Sträcka för sträcka', table({
+      rows: legs, sortKey: 'spare', asc: true, stick: true,
+      cols: [
+        { key: 'leg', label: 'Str.', r: true },
+        { key: 'a', label: 'Åkare', html: (r) => who(r.a), val: (r) => nameOf(r.a) },
+        { key: 'sh', label: 'Skytte', html: (r) => relayShotsHtml(r.stages), val: (r) => r.spare + r.pen * 3, asc: true },
+        { key: 'spare', label: 'Extra', r: true, asc: true },
+        { key: 'pen', label: 'Straff', r: true, asc: true },
+        { key: 'rank', label: 'Lagets plac.', r: true, asc: true, cls: 'hide-sm' },
+      ],
+    }), 'Vit = träff, svart = straffrunda, streck = extraskott'));
+  }
+  app.append(out);
+}
+
 // ---------- Router: #vy eller #vy-argument ----------
 
 const views = {
   oversikt: viewOverview, stallning: viewStandings, tavlingar: viewCalendar, tavling: viewRace,
   skytte: viewShooting, spar: viewCourse, vallen: viewRange, akare: (id) => (id ? viewAthlete(id) : viewAthletes()),
-  jamfor: viewCompare, nationer: viewNations,
+  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays,
 };
 const tabOf = { tavling: 'tavlingar' };
 

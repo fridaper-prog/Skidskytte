@@ -36,6 +36,14 @@ export function shotsHtml(misses, stages) {
       Array.from({ length: 5 }, (_, k) => `<i${k >= 5 - m ? ' class="m"' : ''}></i>`).join('')}</span>`).join('')}</span>`;
 }
 
+// Stafettskytte: 5 tavlor (svart = straffrunda) + streck för varje extraskott.
+export function relayShotsHtml(stages) {
+  if (!stages?.length) return '<span class="muted">–</span>';
+  return `<span class="shots" title="${stages.map((x) => `${x.pen}+${x.spare}`).join(' ')}">${stages.map((x) =>
+    `<span class="plate">${Array.from({ length: 5 }, (_, k) => `<i${k >= 5 - x.pen ? ' class="m"' : ''}></i>`).join('')}${
+      Array.from({ length: x.spare }, () => '<u></u>').join('')}</span>`).join('')}</span>`;
+}
+
 export function barCell(value, max, label) {
   const w = max ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
   return `<span class="barcell"><span class="n">${label}</span><span class="track"><span class="b" style="display:block;width:${w.toFixed(1)}%"></span></span></span>`;

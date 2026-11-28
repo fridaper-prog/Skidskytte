@@ -14,6 +14,7 @@ export { mean, median };
 
 // Lägger till placering i spår/vall/skytte och delta mot bäst.
 export function prepare(season) {
+  season.relays ??= [];
   for (const race of season.races) {
     race.done = race.status === 'done' && race.results.length > 0;
     if (!race.results.length) continue;
@@ -147,4 +148,63 @@ export function cumulative(season, gender, id) {
     cum += r?.pts ?? 0;
     return { i, race, r, y: cum };
   });
+}
+
+// ---------- Stafetter ----------
+// Grupp: 'M' (herrstafett), 'W' (damstafett), 'MX' (mixed + singelmixed).
+export const RELAY_GROUP = { M: 'M', W: 'W', MX: 'MX', SMX: 'MX' };
+export const RELAY_NAME = { M: 'Stafett herrar', W: 'Stafett damer', MX: 'Mixedstafett', SMX: 'Singelmixed' };
+
+export function relaysFor(season, group) {
+  return (season.relays ?? []).filter((r) => !group || RELAY_GROUP[r.category] === group);
+}
+
+const relayShooting = (res) => {
+  let pen = 0, spare = 0, stages = 0, clean = 0;
+  for (const leg of res.team) for (const s of leg.stages) { pen += s.pen; spare += s.spare; stages++; if (!s.pen && !s.spare) clean++; }
+  return { pen, spare, stages, clean };
+};
+export { relayShooting };
+
+// Stafettcupen per nation (poäng enligt samma skala som individuellt).
+export function relayStandings(season, group) {
+  const by = new Map();
+  for (const race of relaysFor(season, group).filter((r) => r.status === 'done')) {
+    for (const res of race.results) {
+      const n = by.get(res.nat) ?? { nat: res.nat, pts: 0, wins: 0, podiums: 0, starts: 0, ranks: [], pen: 0, spare: 0, stages: 0, clean: 0, best: null };
+      n.starts++; n.pts += res.pts || 0;
+      if (res.rank) { n.ranks.push(res.rank); n.best = n.best == null ? res.rank : Math.min(n.best, res.rank); if (res.rank === 1) n.wins++; if (res.rank <= 3) n.podiums++; }
+      const sh = relayShooting(res);
+      n.pen += sh.pen; n.spare += sh.spare; n.stages += sh.stages; n.clean += sh.clean;
+      by.set(res.nat, n);
+    }
+  }
+  for (const n of by.values()) {
+    n.avgRank = mean(n.ranks);
+    n.sparePer = n.stages ? n.spare / n.stages : null;
+    n.penPer = n.starts && n.stages ? n.pen / n.starts : null;
+    n.cleanPct = n.stages ? (n.clean / n.stages) * 100 : null;
+  }
+  return ranked([...by.values()], 'pts');
+}
+
+// Per åkare: sträckor, skjutningar, extraskott och straffrundor.
+export function relayAthletes(season, group) {
+  const by = new Map();
+  for (const race of relaysFor(season, group).filter((r) => r.status === 'done')) {
+    for (const res of race.results) {
+      for (const leg of res.team) {
+        const a = by.get(leg.a) ?? { id: leg.a, nat: res.nat, legs: 0, stages: 0, spare: 0, pen: 0, clean: 0, best: null, wins: 0 };
+        a.legs++;
+        if (res.rank) { a.best = a.best == null ? res.rank : Math.min(a.best, res.rank); if (res.rank === 1) a.wins++; }
+        for (const s of leg.stages) { a.stages++; a.spare += s.spare; a.pen += s.pen; if (!s.pen && !s.spare) a.clean++; }
+        by.set(leg.a, a);
+      }
+    }
+  }
+  for (const a of by.values()) {
+    a.sparePer = a.stages ? a.spare / a.stages : null;
+    a.cleanPct = a.stages ? (a.clean / a.stages) * 100 : null;
+  }
+  return [...by.values()];
 }

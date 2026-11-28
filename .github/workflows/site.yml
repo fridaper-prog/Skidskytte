@@ -37,7 +37,7 @@ jobs:
             echo "Ingen IBU-nyckel – hämtar från Wikipedia."
             node scripts/fetch-wikipedia.mjs
           else
-            node scripts/fetch-ibu.mjs || node scripts/fetch-wikipedia.mjs
+            if node scripts/fetch-ibu.mjs; then node scripts/fetch-wikipedia.mjs --relays-only || true; else node scripts/fetch-wikipedia.mjs; fi
           fi
 
       - name: Spara ny data i repot

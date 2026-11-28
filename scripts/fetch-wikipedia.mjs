@@ -10,6 +10,7 @@
 //
 //   node scripts/fetch-wikipedia.mjs [säsong, t.ex. 2026/27]
 
+import { readFileSync } from 'node:fs';
 import { STAGES, parseTime, parseShootings, pointsFor, round1, writeSeason } from './lib/common.mjs';
 
 function currentSeason(d = new Date()) {
@@ -18,20 +19,16 @@ function currentSeason(d = new Date()) {
   return `${start}/${String((start + 1) % 100).padStart(2, '0')}`;
 }
 const SEASON = process.argv[2] || process.env.WIKI_SEASON || currentSeason();
-const API = 'https://de.wikipedia.org/w/api.php';
 const UA = 'SkidskytteStats/1.0 (biathlon statistics; hourly during season)';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Hämtar råa wikitexten (action=raw har generösare gränser än API:t).
 async function wikitext(page) {
-  const url = `${API}?${new URLSearchParams({ action: 'parse', page, prop: 'wikitext', format: 'json', formatversion: '2', redirects: '1' })}`;
+  const url = `https://de.wikipedia.org/w/index.php?${new URLSearchParams({ title: page.replace(/ /g, '_'), action: 'raw' })}`;
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA } });
-    const text = await res.text();
-    if (res.ok && text.startsWith('{')) {
-      const data = JSON.parse(text);
-      if (data.error) return null; // sidan finns inte
-      return data.parse.wikitext;
-    }
+    const res = await fetch(url, { headers: { 'User-Agent': UA } });
+    if (res.status === 404) return null; // sidan finns inte
+    if (res.ok) return res.text();
     if (attempt >= 4) throw new Error(`Wikipedia svarade ${res.status} för ${page}`);
     await sleep(3000 * attempt);
   }
@@ -174,10 +171,130 @@ function parseEventArticle(text, eventRaces, athletes) {
   }
 }
 
+// ---------- Stafetter ----------
+// Kategorier: M = herrstafett, W = damstafett, MX = mixedstafett, SMX = singelmixed.
+const RELAY_TITLE = { M: 'Stafett', W: 'Stafett', MX: 'Mixedstafett', SMX: 'Singelmixed' };
+const relayCat = (label, gender) => (/Single-Mixed/i.test(label) ? 'SMX' : /Mixed/i.test(label) ? 'MX' : /^Staffel/.test(label) ? gender : null);
+// [[Artikel (Biathlet)|Visningsnamn]] -> "Artikel"
+const linkNames = (s) => [...String(s).matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)].map((m) => m[1].replace(/\s*\([^)]*\)\s*$/, '').trim());
+
+function parseRelayCalendar(text, gender) {
+  const relays = [];
+  text.split('{| {{Wettkampfergebnis').slice(1).forEach((block) => {
+    const titel = block.slice(0, block.indexOf('\n'));
+    const loc = flagTemplate(titel.replace(/\[\[[^\]]*\]\]/g, '')) ?? { name: '?', nat: '' };
+    const article = titel.match(/\[\[(Biathlon-Weltcup in [^|\]]+)/)?.[1] ?? null;
+    const eventNo = titel.match(/(\d+)\. Weltcup/)?.[1];
+    let date = null;
+    for (const r of rowsOf(block.slice(0, block.indexOf('\n|}')))) {
+      const cells = r.filter((l) => l.startsWith('|')).map((l) => l.slice(1).trim());
+      if (!cells.length) continue;
+      let i = 0;
+      const d = parseDate(cells[0]);
+      if (d) { date = d; i = 1; }
+      const label = (cells[i] ?? '').replace(/<br\s*\/?>/g, ' ');
+      const cat = relayCat(label, gender);
+      if (!cat || !date) continue;
+      const km = label.match(/\(([^)]*km[^)]*)\)/)?.[1] ?? '';
+      relays.push({
+        id: `WC${SEASON.replace('/', '')}-${String(eventNo ?? 0).padStart(2, '0')}-${cat}-RL-${date}`,
+        eventId: `WC${SEASON.replace('/', '')}-${String(eventNo ?? 0).padStart(2, '0')}`,
+        article, date, start: null, location: loc.name, nat: loc.nat, category: cat,
+        title: RELAY_TITLE[cat], order: label.match(/\((W-M|M-W)\)/)?.[1] ?? null, km: km.replace(/\s+/g, ' '), results: [],
+        // Pallen ur kalendern: {{Staffel|{{SWE}}|[[Åkare]]|[[Åkare]]}}
+        podium: cells.slice(i + 1, i + 4).map((c, k) => ({ rank: k + 1, nat: c.match(/\{\{([A-Z]{3})\}\}/)?.[1], names: linkNames(c) })).filter((p) => p.nat),
+      });
+    }
+  });
+  return relays;
+}
+
+// "0+1 0+3 <br /> 0+0 0+1" (en rad per åkare, "/" skiljer sträckor i singelmixed)
+// -> [[{pen,spare},...], ...] skjutningar per åkare
+function parseRelayShooting(s) {
+  return String(s).split(/<br\s*\/?>/).map((line) => line.trim()).filter(Boolean).map((line) =>
+    line.split(/[\s/]+/).filter((x) => /^\d+\+\d+$/.test(x)).map((x) => { const [pen, spare] = x.split('+').map(Number); return { pen, spare }; }));
+}
+
+function parseRelayArticle(text, relays, athletes) {
+  for (const relay of relays) {
+    const sub = relay.category === 'SMX' ? section(section(text, /^(===)\s*Mixed\s*===\s*$/m), /^(====)\s*Single-Mixed-Staffel\s*====\s*$/m)
+      : relay.category === 'MX' ? section(section(text, /^(===)\s*Mixed\s*===\s*$/m), /^(====)\s*Mixed-?[Ss]taffel\s*====\s*$/m)
+        : section(section(text, /^(===)\s*Staffel\s*===\s*$/m), new RegExp(`^(====)\\s*${relay.category === 'M' ? 'Männer' : 'Frauen'}\\s*====\\s*$`, 'm'));
+    if (!sub) continue;
+    const start = sub.match(/Start:[^,]*,\s*(\d{1,2}\.\s*\S+\s+\d{4}),\s*(\d{1,2}):(\d{2})/);
+    if (start) relay.start = `${parseDate(start[1])}T${start[2].padStart(2, '0')}:${start[3]}`;
+    const table = sub.slice(sub.indexOf('{|'), sub.indexOf('\n|}'));
+    let winner = null;
+    relay.results = [];
+    for (const r of rowsOf(table)) {
+      const cells = r.filter((l) => l.startsWith('|') && !l.startsWith('|}')).map((l) => l.slice(1));
+      if (cells.length < 5) continue;
+      const nat = cells[1].match(/\{\{([A-Z]{3})\}\}/)?.[1];
+      const names = linkNames(cells[2]);
+      if (!nat || !names.length) continue;
+      const pl = cellText(cells[0]);
+      const rank = /^\d+$/.test(pl) ? Number(pl) : null;
+      const t = cellText(cells[3]).replace(/\s*(min|h)$/, '');
+      let total = null, behind = null;
+      if (rank === 1) { winner = parseTime(t); total = winner; behind = 0; }
+      else if (t.startsWith('+')) { behind = parseTime(t); total = winner != null ? winner + behind : null; }
+      const shooting = parseRelayShooting(cells[4].slice(cells[4].lastIndexOf('|') + 1));
+      const team = names.map((n, i) => {
+        const id = slug(n);
+        const g = relay.category === 'M' || relay.category === 'W' ? relay.category : null;
+        athletes[id] ??= { name: n, nat: NAT[nat] ?? nat, gender: g };
+        return { a: id, stages: shooting[i] ?? [] };
+      });
+      relay.results.push({ rank, irm: rank ? null : pl || null, nat: NAT[nat] ?? nat, total: round1(total), behind: round1(behind), pts: rank ? pointsFor(rank) : 0, team });
+    }
+  }
+}
+export { parseRelayArticle };
+
+async function fetchRelays(text, athletes) {
+  const relays = [];
+  for (const [gender, heading] of [['M', 'Männer'], ['W', 'Frauen'], [null, 'Mixed']]) {
+    const sec = section(text, new RegExp(`^(==)\\s*${heading}\\s*==\\s*$`, 'm'));
+    relays.push(...parseRelayCalendar(section(sec, /^(===)\s*Resultate und Kalender\s*===\s*$/m), gender));
+  }
+  const byArticle = new Map();
+  for (const r of relays) if (r.article) { if (!byArticle.has(r.article)) byArticle.set(r.article, []); byArticle.get(r.article).push(r); }
+  for (const [article, list] of byArticle) {
+    await sleep(1000);
+    const t = await wikitext(article);
+    if (t) parseRelayArticle(t, list, athletes);
+  }
+  for (const r of relays) {
+    if (!r.results.length && r.podium.length) {
+      // Artikeln saknar ännu fullständiga resultat: använd pallen från kalendern.
+      r.results = r.podium.map((p) => ({
+        rank: p.rank, irm: null, nat: NAT[p.nat] ?? p.nat, total: null, behind: null, pts: pointsFor(p.rank),
+        team: p.names.map((n) => { const id = slug(n); athletes[id] ??= { name: n, nat: NAT[p.nat] ?? p.nat, gender: r.category === 'M' || r.category === 'W' ? r.category : null }; return { a: id, stages: [] }; }),
+      }));
+      r.partial = true;
+    }
+    r.status = r.results.some((x) => x.rank) ? 'done' : 'scheduled';
+    delete r.article; delete r.podium;
+  }
+  relays.sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
+  return relays;
+}
+
 async function main() {
   console.log(`Hämtar världscupen ${SEASON} från de.wikipedia.org`);
   const text = await wikitext(`Biathlon-Weltcup ${SEASON}`);
   if (!text) throw new Error(`Hittade ingen artikel för säsongen ${SEASON}`);
+
+  // --relays-only: lägg bara till stafetter i befintlig fil (används när individuella lopp kommer från IBU).
+  if (process.argv.includes('--relays-only')) {
+    const cur = JSON.parse(readFileSync('data/season.json', 'utf8'));
+    cur.relays = await fetchRelays(text, cur.athletes);
+    await writeSeason('data/season.json', cur);
+    console.log(`Stafetter: ${cur.relays.filter((r) => r.status === 'done').length} avgjorda av ${cur.relays.length}.`);
+    return;
+  }
+
   const athletes = {};
   const all = [];
   const notes = [];
@@ -209,13 +326,16 @@ async function main() {
     delete r.article; delete r.eventIndex;
   }
   all.sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
+  const relays = await fetchRelays(text, athletes);
   await writeSeason('data/season.json', {
     season: SEASON, seasonId: SEASON.replace('/', ''), source: 'wikipedia', updated: new Date().toISOString(),
-    coverage: { analysis: false, notes }, athletes, races: all,
+    coverage: { analysis: false, notes }, athletes, races: all, relays,
   });
   const doneRaces = all.filter((r) => r.status === 'done');
   console.log(`Klart: ${doneRaces.length} avgjorda lopp av ${all.length}. ${Object.keys(athletes).length} åkare.`);
+  console.log(`Stafetter: ${relays.filter((r) => r.status === 'done').length} avgjorda av ${relays.length}.`);
+  for (const r of relays.filter((x) => x.status === 'done')) console.log(`  ${r.date} ${r.category} ${r.location}: ${r.results.length} lag, vinnare ${r.results[0]?.nat}`);
   for (const r of doneRaces) console.log(`  ${r.date} ${r.gender} ${r.discipline} ${r.location}: ${r.results.length} resultat, vinnare ${athletes[r.results[0].a]?.name}`);
 }
 
-main().catch((e) => { console.error(e.message); process.exit(1); });
+if (!process.env.NO_MAIN) main().catch((e) => { console.error(e.message); process.exit(1); });
