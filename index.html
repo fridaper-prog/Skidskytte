@@ -2,37 +2,45 @@
 <html lang="sv">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1a24">
   <title>Skidskyttestatistik</title>
   <meta name="description" content="Världscupen i skidskytte – ställningar, resultat, skytte, åktider och vallentider.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='none' stroke='%232370cd' stroke-width='3'/><circle cx='16' cy='16' r='5' fill='%232370cd'/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%230f1a24'/><circle cx='16' cy='16' r='10' fill='%23f4f7fa'/><circle cx='16' cy='16' r='7' fill='%2305080b'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
+<!--SHELL-->
   <header class="top">
     <div class="wrap top-inner">
-      <a class="brand" href="#/"><span class="target" aria-hidden="true"></span>Skidskyttestatistik</a>
+      <a class="brand" href="#oversikt"><span class="target" aria-hidden="true"></span><span>Skidskytte<br><small>Världscupen i siffror</small></span></a>
       <div class="gender" role="group" aria-label="Klass">
-        <button data-gender="W">Damer</button>
-        <button data-gender="M">Herrar</button>
+        <button type="button" data-gender="W">Damer</button>
+        <button type="button" data-gender="M">Herrar</button>
       </div>
     </div>
-    <nav class="wrap tabs" aria-label="Sektioner">
-      <a href="#/">Översikt</a>
-      <a href="#/stallning">Världscupen</a>
-      <a href="#/tavlingar">Tävlingar</a>
-      <a href="#/skytte">Skytte</a>
-      <a href="#/spar">Spåret</a>
-      <a href="#/vallen">Vallen</a>
-      <a href="#/akare">Åkare</a>
-      <a href="#/jamfor">Jämför</a>
-      <a href="#/nationer">Nationer</a>
-    </nav>
+    <div class="tabs-row">
+      <nav class="wrap tabs" aria-label="Sektioner">
+        <a href="#oversikt" data-tab="oversikt">Översikt</a>
+        <a href="#stallning" data-tab="stallning">Världscupen</a>
+        <a href="#tavlingar" data-tab="tavlingar">Tävlingar</a>
+        <a href="#skytte" data-tab="skytte">Skytte</a>
+        <a href="#spar" data-tab="spar">Spåret</a>
+        <a href="#vallen" data-tab="vallen">Vallen</a>
+        <a href="#akare" data-tab="akare">Åkare</a>
+        <a href="#jamfor" data-tab="jamfor">Jämför</a>
+        <a href="#nationer" data-tab="nationer">Nationer</a>
+      </nav>
+    </div>
   </header>
   <div id="banner" class="wrap"></div>
   <main id="app" class="wrap"><p class="muted">Laddar…</p></main>
   <footer class="wrap foot" id="foot"></footer>
   <div id="tip" class="tip" role="status" hidden></div>
+<!--/SHELL-->
   <script type="module" src="assets/app.js"></script>
 </body>
 </html>

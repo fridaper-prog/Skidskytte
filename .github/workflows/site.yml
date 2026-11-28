@@ -28,11 +28,12 @@ jobs:
 
       - name: Hämta världscupsdata från IBU
         env:
+          IBU_API_KEY: ${{ secrets.IBU_API_KEY }}
           IBU_API_HEADERS: ${{ secrets.IBU_API_HEADERS }}
           IBU_API_BASE: ${{ vars.IBU_API_BASE }}
           IBU_SEASON: ${{ vars.IBU_SEASON }}
         run: |
-          if [ -z "$IBU_API_HEADERS" ] && [ -z "$IBU_API_BASE" ]; then
+          if [ -z "$IBU_API_KEY" ] && [ -z "$IBU_API_HEADERS" ]; then
             echo "Ingen IBU-behörighet konfigurerad – behåller befintlig data."
           else
             node scripts/fetch-ibu.mjs

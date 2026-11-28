@@ -28,16 +28,17 @@ export function rankBadge(rank) {
   return `<span class="rk${rank <= 3 ? ` p${rank}` : ''}">${rank}</span>`;
 }
 
+// Skytte som måltavlor: svart prick = bom, vit klaff = träff.
 export function shotsHtml(misses, stages) {
   if (!misses?.length) return '<span class="muted">–</span>';
-  return `<span class="shots" title="${misses.join('+')}">${misses.map((m, i) =>
-    `<span class="stage" aria-label="${stages?.[i] === 'S' ? 'Stående' : 'Liggande'}: ${m} bom"><span class="stage-lbl">${stages?.[i] === 'P' ? 'L' : stages?.[i] ?? ''}</span>${
+  return `<span class="shots" role="img" aria-label="Skytte ${misses.join('+')}" title="${misses.join('+')}">${misses.map((m, i) =>
+    `<span class="plate"><b>${stages?.[i] === 'S' ? 'S' : 'L'}</b>${
       Array.from({ length: 5 }, (_, k) => `<i${k >= 5 - m ? ' class="m"' : ''}></i>`).join('')}</span>`).join('')}</span>`;
 }
 
 export function barCell(value, max, label) {
-  const w = max ? Math.max(2, (value / max) * 100) : 0;
-  return `<span class="barcell"><span class="n">${label}</span><span class="b" style="width:${w.toFixed(1)}%"></span></span>`;
+  const w = max ? Math.max(2, Math.min(100, (value / max) * 100)) : 0;
+  return `<span class="barcell"><span class="n">${label}</span><span class="track"><span class="b" style="display:block;width:${w.toFixed(1)}%"></span></span></span>`;
 }
 
 export function el(html) {
@@ -61,8 +62,8 @@ export const hideTip = () => { tip().hidden = true; };
 
 // --- Sorterbar tabell ---
 // cols: [{ key, label, html(row), val(row), r: högerjusterad, sort: false, asc: true (lägst först), cls }]
-export function table({ cols, rows, sortKey, asc = false, limit = 0, rowClass }) {
-  const wrap = el('<div><div class="tbl-wrap"><table><thead></thead><tbody></tbody></table></div></div>');
+export function table({ cols, rows, sortKey, asc = false, limit = 0, rowClass, stick = false }) {
+  const wrap = el(`<div><div class="tbl-wrap"><table${stick ? ' class="stick"' : ''}><thead></thead><tbody></tbody></table></div></div>`);
   let key = sortKey, ascending = asc, showAll = !limit;
   const thead = wrap.querySelector('thead'), tbody = wrap.querySelector('tbody');
   const render = () => {
@@ -103,21 +104,26 @@ export function table({ cols, rows, sortKey, asc = false, limit = 0, rowClass })
 
 // --- Linjediagram (en y-axel) med hårkors och tooltip ---
 // series: [{ name, color, values: [number|null] }], labels: [string] (x-axel), tipRow(seriesIdx, i) valfri
-export function lineChart({ series, labels, height = 260, yFmt = (v) => v, tipTitle = (i) => labels[i], tipValue }) {
-  const W = 720, H = height, P = { l: 44, r: 16, t: 12, b: 28 };
+export function lineChart({ series, labels, height, yFmt = (v) => v, tipTitle = (i) => labels[i], tipValue }) {
+  // Rita i containerns verkliga bredd så att texten får rätt storlek i mobilen.
+  const avail = (document.getElementById('app')?.clientWidth || 720) - 32;
+  const W = Math.max(280, Math.min(1100, avail));
+  const H = height ?? Math.round(Math.max(200, Math.min(300, W * 0.42)));
+  const P = { l: 40, r: 12, t: 12, b: 28 };
   const all = series.flatMap((s) => s.values).filter((v) => v != null);
   const maxY = niceMax(Math.max(1, ...all));
   const n = labels.length;
   const x = (i) => P.l + (n <= 1 ? 0 : (i / (n - 1)) * (W - P.l - P.r));
   const y = (v) => H - P.b - (v / maxY) * (H - P.t - P.b);
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxY);
-  const step = Math.max(1, Math.ceil(n / 8));
-  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.map((s) => s.name).join(', '))}">
+  const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 90))));
+  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(series.map((s) => s.name).join(', '))}">
     <g class="grid">${ticks.map((t) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${P.l - 8}" y="${y(t) + 4}" text-anchor="end">${yFmt(t)}</text>`).join('')}</g>
-    ${labels.map((l, i) => (i % step === 0 || i === n - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(l)}</text>` : '')).join('')}
+    ${labels.map((l, i) => ((i % step === 0 && n - 1 - i >= step / 2) || i === n - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(l)}</text>` : '')).join('')}
     ${series.map((s) => {
       const pts = s.values.map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`)).filter(Boolean);
-      return `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(' ')}"/>`;
+      return `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.join(' ')}"/>${
+        pts.length ? `<circle cx="${pts.at(-1).split(',')[0]}" cy="${pts.at(-1).split(',')[1]}" r="4" fill="${s.color}" stroke="var(--surface)" stroke-width="2"/>` : ''}`;
     }).join('')}
     <line class="xh" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" stroke="currentColor" stroke-opacity=".35" visibility="hidden"/>
     <g class="dots"></g>

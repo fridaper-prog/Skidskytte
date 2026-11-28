@@ -1,0 +1,37 @@
+// Packar sajten till en fristående sida (CSS och JS inlinade) för publicering
+// som claude.ai-artifact. Datafilen läggs bredvid som data/season.json.
+//
+//   node scripts/build-artifact.mjs <utkatalog>
+
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const out = process.argv[2];
+if (!out) throw new Error('Ange utkatalog');
+mkdirSync(join(out, 'data'), { recursive: true });
+
+const html = readFileSync('index.html', 'utf8');
+const shell = html.match(/<!--SHELL-->([\s\S]*?)<!--\/SHELL-->/)[1];
+const css = readFileSync('assets/style.css', 'utf8');
+// Slå ihop modulerna: ta bort import-rader och export-nyckelord.
+const js = ['assets/ui.js', 'assets/stats.js', 'assets/app.js']
+  .map((f) => readFileSync(f, 'utf8')
+    .replace(/^import .*$/gm, '')
+    .replace(/^export \{[^}]*\};?$/gm, '')
+    .replace(/^export /gm, ''))
+  .join('\n');
+
+const page = `<title>Skidskyttestatistik</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+${css}
+</style>
+${shell}
+<script type="module">
+${js}
+</script>
+`;
+writeFileSync(join(out, 'index.html'), page);
+copyFileSync('data/season.json', join(out, 'data', 'season.json'));
+console.log(`Skrev ${join(out, 'index.html')} (${(page.length / 1024).toFixed(0)} kB)`);

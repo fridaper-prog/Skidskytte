@@ -5,7 +5,8 @@
 // behörighet. Ange den via miljövariabler (t.ex. som GitHub Secrets):
 //
 //   IBU_API_BASE     Bas-URL (standard: https://biathlonresults.com/modules/sportapi/api)
-//   IBU_API_HEADERS  JSON med HTTP-huvuden som ska skickas, t.ex. {"Authorization":"Bearer ..."}
+//   IBU_API_KEY      API-nyckeln som skickas i huvudet "apikey" (det biathlonresults.com kräver)
+//   IBU_API_HEADERS  (valfritt) JSON med fler HTTP-huvuden, t.ex. {"Authorization":"Bearer ..."}
 //   IBU_SEASON       Säsongs-id, t.ex. 2627 (standard: beräknas från dagens datum)
 //
 //   node scripts/fetch-ibu.mjs
@@ -16,6 +17,12 @@ import { STAGES, parseTime, parseShootings, pointsFor, round1 } from './lib/comm
 const BASE = (process.env.IBU_API_BASE || 'https://biathlonresults.com/modules/sportapi/api').replace(/\/$/, '');
 let HEADERS = {};
 try { HEADERS = JSON.parse(process.env.IBU_API_HEADERS || '{}'); } catch { throw new Error('IBU_API_HEADERS är inte giltig JSON'); }
+if (process.env.IBU_API_KEY) HEADERS.apikey = process.env.IBU_API_KEY.trim();
+
+// Nivå 1 = BMW IBU World Cup (2 = IBU Cup, 3 = juniorcupen). Världscupens
+// event-id innehåller dessutom alltid "WRLCP", t.ex. BT2627SWRLCP01.
+const WORLD_CUP_LEVEL = 1;
+const isWorldCup = (ev) => /WRLCP/.test(ev.EventId ?? '');
 
 function currentSeasonId(d = new Date()) {
   const y = d.getUTCFullYear() % 100;
@@ -30,7 +37,7 @@ async function api(path, params) {
     const res = await fetch(url, { headers: { Accept: 'application/json', ...HEADERS } });
     if (res.ok) return res.json();
     if (res.status === 401 || res.status === 403) {
-      throw new Error(`IBU-API:t nekade åtkomst (${res.status}). Kontrollera IBU_API_HEADERS.`);
+      throw new Error(`IBU-API:t nekade åtkomst (${res.status}). Kontrollera IBU_API_KEY.`);
     }
     if (attempt >= 3) throw new Error(`${res.status} från ${url}`);
     await new Promise((r) => setTimeout(r, 1000 * attempt));
@@ -57,7 +64,8 @@ async function main() {
   const prev = existsSync('data/season.json') ? JSON.parse(readFileSync('data/season.json', 'utf8')) : null;
   const prevRaces = new Map((prev?.source === 'ibu' && prev.seasonId === SEASON ? prev.races : []).map((r) => [r.id, r]));
 
-  const events = await api('Events', { SeasonId: SEASON, Level: 1 }); // nivå 1 = världscup
+  const events = (await api('Events', { SeasonId: SEASON, Level: WORLD_CUP_LEVEL })).filter(isWorldCup);
+  console.log(`${events.length} världscuptävlingar: ${events.map((e) => e.ShortDescription || e.Organizer).join(', ')}`);
   const athletes = { ...(prev?.source === 'ibu' ? prev.athletes : {}) };
   const races = [];
 
