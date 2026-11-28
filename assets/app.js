@@ -31,6 +31,9 @@ const G = () => (state.gender === 'M' ? 'herrar' : 'damer');
 const done = () => racesFor(state.season, state.gender).filter((r) => r.done);
 const minRacesDefault = () => Math.max(1, Math.min(3, Math.ceil(done().length / 4)));
 const time = (s) => `<span class="time">${s}</span>`;
+// Finns åktider/vallentider (IBU-analys) för vald klass?
+const hasAnalysis = () => done().some((r) => r.results.some((x) => x.course != null || x.range != null));
+const noAnalysisCard = (what) => card(`${what} saknas än`, `<p class="muted" style="margin:0;max-width:60ch">${what} kommer från IBU:s detaljerade tidtagning. Wikipedia, som är källan just nu, har bara placering, tid och skytte. Så fort IBU-nyckeln är inlagd fylls den här sidan i automatiskt.</p>`);
 
 function segmented(options, current, onPick) {
   const s = el(`<div class="seg" role="group">${options.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === current ? 'on' : ''}" aria-pressed="${v === current}">${l}</button>`).join('')}</div>`);
@@ -86,10 +89,14 @@ function viewOverview() {
       <div class="pts">${lead.pts}<small>${second ? `${lead.pts - second.pts} p före ${esc(nameOf(second.id))}` : 'poäng'}</small></div>
     </section>`));
   }
+  const swe = st.find((x) => x.nat === 'SWE');
   blocks.push(tiles([
+    ['Bästa svensk', swe ? `${swe._rank}:a` : '–', swe ? `${esc(nameOf(swe.id))} · ${swe.pts} p` : 'ingen med poäng än'],
     ['Träffsäkrast', shooters[0] ? fmtPct(shooters[0].hitPct) : '–', shooters[0] ? esc(nameOf(shooters[0].id)) : ''],
-    ['Snabbast i spåret', skiers[0] ? `+${fmtNum(skiers[0].v)}%` : '–', skiers[0] ? esc(nameOf(skiers[0].id)) : ''],
-    ['Snabbast på vallen', rangers[0] ? fmtSec(rangers[0].avgRange) : '–', rangers[0] ? `${esc(nameOf(rangers[0].id))} · per serie` : ''],
+    ...(hasAnalysis() ? [
+      ['Snabbast i spåret', skiers[0] ? `+${fmtNum(skiers[0].v)}%` : '–', skiers[0] ? esc(nameOf(skiers[0].id)) : ''],
+      ['Snabbast på vallen', rangers[0] ? fmtSec(rangers[0].avgRange) : '–', rangers[0] ? `${esc(nameOf(rangers[0].id))} · per serie` : ''],
+    ] : []),
     ['Flest segrar', winners[0]?.wins || '–', winners[0]?.wins ? esc(nameOf(winners[0].id)) : ''],
   ]));
   const stand = card('Världscupen', table({
@@ -128,7 +135,7 @@ function viewOverview() {
       { key: 'courseWins', label: 'Bästa åktid', r: true },
     ],
   }), '<a href="#spar">Mer om spåret</a>');
-  blocks.push(grid(shoot, ski));
+  blocks.push(grid(shoot, hasAnalysis() ? ski : null));
   if (next) {
     blocks.push(card('Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtDate(next.date, true)}${next.start ? ` · ${next.start.slice(11, 16)}` : ''}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span><span class="badge next">Kommande</span></a>`, '<a href="#tavlingar">Hela kalendern</a>'));
   }
@@ -214,11 +221,17 @@ function viewRace(id) {
   const shotsN = res.filter((r) => r.misses?.length).length * race.stages.length * 5;
   const missN = res.reduce((a, r) => a + (r.misses?.reduce((x, y) => x + y, 0) ?? 0), 0);
   const clean = res.filter((r) => r.misses?.length && r.misses.every((m) => m === 0));
-  out.append(tiles([
+  const analysis = res.some((r) => r.course != null || r.range != null);
+  if (analysis) out.append(tiles([
     ['Bästa åktid', race.courseBest ? fmtTime(race.courseBest.course) : '–', race.courseBest ? esc(nameOf(race.courseBest.a)) : ''],
     ['Bästa vallentid', race.rangeBest ? fmtTime(race.rangeBest.range) : '–', race.rangeBest ? esc(nameOf(race.rangeBest.a)) : ''],
     ['Snabbast på mattan', race.shootBest ? fmtTime(race.shootBest.shoot) : '–', race.shootBest ? esc(nameOf(race.shootBest.a)) : ''],
     ['Fältets träff', shotsN ? fmtPct(((shotsN - missN) / shotsN) * 100) : '–', `${clean.length} med fullt skytte`],
+  ]));
+  else out.append(tiles([
+    ['Startande', res.length, `${res.filter((r) => r.rank).length} i mål`],
+    ['Fältets träff', shotsN ? fmtPct(((shotsN - missN) / shotsN) * 100) : '–', `${res.filter((r) => r.misses?.length).length} åkare med skytte`],
+    ['Fullt skytte', clean.length, clean.slice(0, 3).map((r) => esc(nameOf(r.a))).join(', ')],
   ]));
   const rows = res.map((r) => ({ ...r, missTot: r.misses?.reduce((x, y) => x + y, 0) ?? null }));
   out.append(card('Resultat', table({
@@ -228,12 +241,14 @@ function viewRace(id) {
       { key: 'a', label: 'Åkare', html: (r) => who(r.a), val: (r) => nameOf(r.a) },
       { key: 'total', label: 'Tid', r: true, html: (r) => time(r.rank === 1 ? fmtTime(r.total) : r.rank ? fmtBehind(r.behind) : ''), asc: true },
       { key: 'misses', label: 'Skytte', html: (r) => shotsHtml(r.misses, race.stages), val: (r) => r.missTot, asc: true },
-      { key: 'course', label: 'Åktid', r: true, html: (r) => (r.course ? `${time(fmtTime(r.course))} <span class="muted">${r.courseRank}</span>` : '–'), asc: true },
-      { key: 'range', label: 'Vallen', r: true, html: (r) => (r.range ? `${time(fmtTime(r.range))} <span class="muted">${r.rangeRank}</span>` : '–'), asc: true },
-      { key: 'shoot', label: 'Mattan', r: true, html: (r) => (r.shoot ? `${time(fmtTime(r.shoot))} <span class="muted">${r.shootRank}</span>` : '–'), asc: true },
+      ...(analysis ? [
+        { key: 'course', label: 'Åktid', r: true, html: (r) => (r.course ? `${time(fmtTime(r.course))} <span class="muted">${r.courseRank}</span>` : '–'), asc: true },
+        { key: 'range', label: 'Vallen', r: true, html: (r) => (r.range ? `${time(fmtTime(r.range))} <span class="muted">${r.rangeRank}</span>` : '–'), asc: true },
+        { key: 'shoot', label: 'Mattan', r: true, html: (r) => (r.shoot ? `${time(fmtTime(r.shoot))} <span class="muted">${r.shootRank}</span>` : '–'), asc: true },
+      ] : []),
       { key: 'pts', label: 'VC-p', r: true },
     ],
-  }), 'Små siffror = placering i momentet. Tryck på en rubrik för att sortera.'));
+  }), analysis ? 'Små siffror = placering i momentet. Tryck på en rubrik för att sortera.' : 'Tryck på en rubrik för att sortera.'));
   app.append(out);
 }
 
@@ -285,6 +300,7 @@ function viewCourse() {
   const f = F('spar');
   const disc = f.d, min = f.min || minRacesDefault();
   app.append(header('Spåret', `Åktid utan vallen och straffrundor${disc ? `, ${DISC[disc].toLowerCase()}` : ''}.`, G()));
+  if (!hasAnalysis()) { app.append(noAnalysisCard('Åktider')); return; }
   const races = racesFor(state.season, state.gender, disc || undefined);
   const agg = ranked([...aggregate(state.season, races).values()].filter((a) => a.courseRanks.length >= min), 'medCoursePct', 'asc');
   const maxPct = Math.max(...agg.map((a) => a.medCoursePct), 1);
@@ -324,6 +340,7 @@ function viewRange() {
   const f = F('vallen');
   const disc = f.d, min = f.min || minRacesDefault();
   app.append(header('Vallen', 'Rangetime: tiden från att åkaren går in på skjutvallen tills hen lämnar den, per serie.', G()));
+  if (!hasAnalysis()) { app.append(noAnalysisCard('Vallentider')); return; }
   const races = racesFor(state.season, state.gender, disc || undefined);
   const agg = ranked([...aggregate(state.season, races).values()].filter((a) => a.rangeStageTimes.length >= min), 'avgRange', 'asc');
   const out = el('<div class="stack"></div>');
@@ -370,8 +387,10 @@ function viewAthletes() {
         { key: 'starts', label: 'Starter', r: true },
         { key: 'best', label: 'Bästa', r: true, asc: true },
         { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) },
-        { key: 'medCoursePct', label: 'Åktid', r: true, html: (r) => (r.medCoursePct != null ? `+${fmtNum(r.medCoursePct)}%` : '–'), asc: true },
-        { key: 'avgRange', label: 'Vallen', r: true, html: (r) => fmtSec(r.avgRange), asc: true },
+        ...(hasAnalysis() ? [
+          { key: 'medCoursePct', label: 'Åktid', r: true, html: (r) => (r.medCoursePct != null ? `+${fmtNum(r.medCoursePct)}%` : '–'), asc: true },
+          { key: 'avgRange', label: 'Vallen', r: true, html: (r) => fmtSec(r.avgRange), asc: true },
+        ] : []),
       ],
     })));
   };
@@ -396,8 +415,10 @@ function viewAthlete(id) {
     ['Världscupen', rank ? `${rank}:a` : '–', `${s.pts} poäng`],
     ['Segrar / pallar', `${s.wins} / ${s.podiums}`, `${s.top10} topp 10 · bästa ${s.best ?? '–'}`],
     ['Träff', fmtPct(s.hitPct), `L ${fmtPct(s.pronePct, 0)} · S ${fmtPct(s.standPct, 0)}`],
-    ['Åktid', s.medCoursePct != null ? `+${fmtNum(s.medCoursePct)}%` : '–', `snittplac. ${fmtNum(s.avgCourseRank)} i spåret`],
-    ['Vallen', fmtSec(s.avgRange), `mattan ${fmtSec(s.avgShoot)} per serie`],
+    ...(s.courseRanks.length ? [
+      ['Åktid', `+${fmtNum(s.medCoursePct)}%`, `snittplac. ${fmtNum(s.avgCourseRank)} i spåret`],
+      ['Vallen', fmtSec(s.avgRange), `mattan ${fmtSec(s.avgShoot)} per serie`],
+    ] : []),
     ['Nollsvit', s.cleanStreak, `${s.clean} av ${s.stages} serier felfria`],
   ]));
   const cum = cumulative(state.season, a.gender, id);
@@ -564,8 +585,11 @@ async function init() {
   const s = state.season;
   if (s.source === 'demo') {
     document.getElementById('banner').innerHTML = '<div class="banner"><b>Demoläge.</b> Åkare och resultat är påhittade. Riktig världscupsdata från IBU visas så fort API-nyckeln är inlagd.</div>';
+  } else if (s.source === 'wikipedia') {
+    document.getElementById('banner').innerHTML = `<div class="banner"><b>Källa: Wikipedia.</b> ${(s.coverage?.notes ?? []).map(esc).join(' ')} Åk- och vallentider kommer när IBU-datan är inkopplad.</div>`;
   }
-  document.getElementById('foot').innerHTML = `Data: ${s.source === 'ibu' ? 'IBU / biathlonresults.com' : 'demodata'} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}`;
+  const SRC = { ibu: 'IBU / biathlonresults.com', wikipedia: 'de.wikipedia.org (CC BY-SA)', demo: 'demodata' };
+  document.getElementById('foot').innerHTML = `Data: ${SRC[s.source] ?? s.source} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}`;
   window.addEventListener('hashchange', () => render());
   let w = window.innerWidth;
   window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - w) > 40) { w = window.innerWidth; render(false); } });

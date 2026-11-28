@@ -1,7 +1,7 @@
 // Gemensamma hjälpfunktioner för datahämtning och demodata.
 
-// IBU:s världscuppoäng för individuella lopp (plats 1–40).
-export const WC_POINTS = [90, 75, 60, 50, 45, 40, 36, 34, 32, 31,
+// IBU:s världscuppoäng för individuella lopp (plats 1–40), från säsongen 2026/27.
+export const WC_POINTS = [90, 75, 65, 55, 50, 45, 41, 37, 34, 31,
   30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11,
   10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 

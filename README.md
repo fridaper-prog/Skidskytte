@@ -22,7 +22,12 @@ Alla tabeller kan sorteras genom att klicka på kolumnrubrikerna. Filter för di
 - `scripts/fetch-ibu.mjs` hämtar säsongens världscuplopp från IBU:s resultat-API och skriver `data/season.json`.
 - GitHub Actions (`.github/workflows/site.yml`) kör hämtningen varje timme november–mars. Ny data committas och sajten publiceras på GitHub Pages.
 
-### Datakälla och behörighet
+### Datakällor
+
+1. **IBU (biathlonresults.com)** – komplett: alla åkare, skytte per serie, åktid, vallentid, skjuttid. Kräver API-nyckel (se nedan).
+2. **Wikipedia (de.wikipedia.org)** – används automatiskt utan nyckel (`scripts/fetch-wikipedia.mjs`). Kalender, placeringar och poäng. För herrar finns hela fältet. För damer listar Wikipedia i nuläget topp 10 och ett urval. Tid och skytte finns för de åkare som listas. Åk- och vallentider finns inte.
+
+### IBU-nyckel
 
 Hämtaren tar bara världscupen: nivå 1 i IBU:s API och event-id som innehåller `WRLCP`, t.ex. `BT2627SWRLCP01`. IBU-cupen (nivå 2) och juniorcupen räknas inte.
 

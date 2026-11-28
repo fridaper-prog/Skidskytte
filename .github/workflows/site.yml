@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Hämta världscupsdata från IBU
+      - name: Hämta världscupsdata (IBU om nyckel finns, annars Wikipedia)
         env:
           IBU_API_KEY: ${{ secrets.IBU_API_KEY }}
           IBU_API_HEADERS: ${{ secrets.IBU_API_HEADERS }}
@@ -34,9 +34,10 @@ jobs:
           IBU_SEASON: ${{ vars.IBU_SEASON }}
         run: |
           if [ -z "$IBU_API_KEY" ] && [ -z "$IBU_API_HEADERS" ]; then
-            echo "Ingen IBU-behörighet konfigurerad – behåller befintlig data."
+            echo "Ingen IBU-nyckel – hämtar från Wikipedia."
+            node scripts/fetch-wikipedia.mjs
           else
-            node scripts/fetch-ibu.mjs
+            node scripts/fetch-ibu.mjs || node scripts/fetch-wikipedia.mjs
           fi
 
       - name: Spara ny data i repot
