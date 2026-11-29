@@ -34,6 +34,7 @@ export function applyLive(season, live) {
     r.status = lr.status;
     r.liveUpdated = live.updated;
     r.live = lr.status === 'live';
+    if (lr.weather) r.liveWeather = lr.weather;
     changed = true;
   }
   return changed;

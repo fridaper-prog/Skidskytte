@@ -267,8 +267,20 @@ function viewRace(id) {
     ['Fältets träff', shotsN ? fmtPct(((shotsN - missN) / shotsN) * 100) : '–', `${res.filter((r) => r.misses?.length).length} åkare med skytte`],
     ['Fullt skytte', clean.length, clean.slice(0, 3).map((r) => esc(nameOf(r.a))).join(', ')],
   ]));
-  const rows = res.map((r) => ({ ...r, missTot: r.misses?.reduce((x, y) => x + y, 0) ?? null }));
-  out.append(card('Resultat', table({
+  if (race.live) {
+    // Ute på banan: senaste passage (mellantid), placering där och skytte hittills.
+    const onCourse = res.filter((r) => r.live).sort((x, y) => (y.live.km ?? 0) - (x.live.km ?? 0) || (x.live.rank ?? 999) - (y.live.rank ?? 999));
+    if (onCourse.length) out.append(card(`På banan · ${onCourse.length}`, table({
+      rows: sw(onCourse), limit: 25,
+      cols: [
+        { key: 'a', label: 'Åkare', html: (r) => whoPic(r.a), val: (r) => nameOf(r.a) },
+        { key: 'km', label: 'Läge', r: true, html: (r) => (r.live.shooting ? '<span class="live-dot"></span>Skjuter' : r.live.km != null ? `${fmtNum(r.live.km)} km<br><span class="muted">${r.live.rank ?? '–'}:a ${r.live.rank === 1 ? '' : esc(r.live.behind ?? '')}</span>` : '–'), val: (r) => r.live.km },
+        { key: 'misses', label: 'Skytte', html: (r) => shotsHtml(r.misses, race.stages.slice(0, r.misses?.length ?? 0)), val: (r) => r.misses?.reduce((a, b) => a + b, 0), asc: true },
+      ],
+    }), 'Placering och tid vid senaste mellantid · uppdateras varje minut'));
+  }
+  const rows = (race.live ? res.filter((r) => r.rank || (r.irm && !r.live)) : res).map((r) => ({ ...r, missTot: r.misses?.reduce((x, y) => x + y, 0) ?? null }));
+  out.append(card(race.live ? 'I mål' : 'Resultat', table({
     rows: sw(rows), sortKey: 'rank', asc: true, stick: true,
     cols: [
       { key: 'rank', label: '#', html: (r) => (r.rank ? rankBadge(r.rank) : `<span class="irm">${esc(r.irm ?? '')}</span>`), asc: true },

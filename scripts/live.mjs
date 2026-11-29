@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { api, sleep, nameResolver, normalizeIndividual, normalizeRelay, relayCategory, isFinished } from './lib/ibu.mjs';
+import { liveRace, liveSessions } from './lib/siwi.mjs';
 
 const LIVE_MINUTES = Number(process.env.LIVE_MINUTES || 55);
 // GitHubs schema startar ofta körningar långt efter utsatt tid (ibland en gång i timmen),
@@ -134,6 +135,9 @@ while (Date.now() < deadline) {
   }
   const out = { updated: new Date().toISOString(), races: [], athletes, sent };
   const comps = {};
+  // IBU:s liveserver (mellantider och skytte under loppet). Fel där stoppar inte resten.
+  let sessions = null;
+  try { sessions = await liveSessions(); } catch (e) { console.warn(`liveservern: ${e.message}`); }
   for (const r of active) {
     try {
       const c = (comps[r.eventId] ??= await api('Competitions', { EventId: r.eventId })).find((x) => x.RaceId === r.id);
@@ -141,8 +145,21 @@ while (Date.now() < deadline) {
       const res = await api('Results', { RaceId: r.id });
       const relay = !!r.category;
       const done = isFinished(c) && res.IsResult !== false;
-      const results = res.IsStartList ? [] : relay ? normalizeRelay(res, person, relayCategory(c)) : normalizeIndividual(res, person, r.gender);
-      out.races.push({ id: r.id, relay, status: done ? 'done' : c.IsLive || results.length ? 'live' : 'scheduled', statusText: c.StatusText ?? null, results });
+      let results = res.IsStartList ? [] : relay ? normalizeRelay(res, person, relayCategory(c)) : normalizeIndividual(res, person, r.gender);
+      let weather = null;
+      // Under loppet ger IBU:s resultat bara startlistan: ta tider och skytte från liveservern.
+      if (!relay && !done && sessions?.has(r.id)) {
+        try {
+          const lv = await liveRace(r.id, sessions);
+          if (lv?.results.length) {
+            for (const x of res.Results ?? []) if (x.IBUId) person(x, r.gender);
+            results = lv.results;
+            weather = lv.weather;
+          }
+        } catch (e) { console.warn(`${r.id} liveservern: ${e.message}`); }
+      }
+      const running = results.some((x) => x.total || x.live);
+      out.races.push({ id: r.id, relay, status: done ? 'done' : c.IsLive || running ? 'live' : 'scheduled', statusText: c.StatusText ?? null, results, weather });
       const path = `${relay ? 'stafett' : 'tavling'}-${r.id}`;
       const t = Date.parse(`${r.start}Z`);
       if (!done && clock() < t) await notify(`start:${r.id}`, `Snart start: ${raceName(r)}`, `${r.location} kl. ${clockSv(r.start)}. Följ loppet live.`, path);

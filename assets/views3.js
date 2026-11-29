@@ -30,6 +30,11 @@ function weatherLine(w) {
 }
 // Ruta på loppsidan (prognos före loppet, uppmätt väder efter).
 function weatherCard(race) {
+  if (race.live && race.liveWeather) {
+    // Uppmätt just nu vid stadion (liveservern).
+    const w = race.liveWeather;
+    return el(`<p class="wx-line">🌡️ ${fmtNum(w.t).replace('-', '−')} °C · snö ${fmtNum(w.snow).replace('-', '−')} °C · vind ${fmtNum(w.wind)} m/s (byar ${fmtNum(w.gust)}) från ${compass(w.dir)} <span class="muted">· mätt på stadion ${new Date(w.at).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' })}</span></p>`);
+  }
   const w = weatherOf(race);
   if (!w) return null;
   const windy = w.gust >= 10 ? 'Byig vind – svårt på vallen.' : w.gust >= 7 ? 'Måttlig vind på vallen.' : 'Lugnt på vallen.';
