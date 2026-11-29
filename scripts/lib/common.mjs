@@ -51,6 +51,7 @@ export async function writeSeason(path, season) {
       }
     } catch { /* skriv över trasig fil */ }
   }
-  writeFileSync(path, JSON.stringify(season));
+  // Tomma fält (null) sparas inte – det gör filerna mindre.
+  writeFileSync(path, JSON.stringify(season, (k, v) => (v === null && k !== '' && Number.isNaN(Number(k)) ? undefined : v)));
   return true;
 }

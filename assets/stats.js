@@ -29,6 +29,7 @@ export function prepare(season) {
       race[`${key}Best`] = valid[0] ?? null;
     }
     // Varvtider: placering per varv och bästa varv.
+    // Varvtider finns bara när loppets detaljfil är laddad; varvplaceringarna kan komma färdiga från datan.
     const nLaps = Math.max(0, ...race.results.map((r) => r.laps?.length ?? 0));
     race.lapBest = [];
     for (let i = 0; i < nLaps; i++) {

@@ -122,6 +122,25 @@ async function main() {
   const byTime = (a, b) => (a.start || a.date).localeCompare(b.start || b.date);
   for (const b of [wc, champ].filter(Boolean)) { b.races.sort(byTime); b.relays.sort(byTime); }
   mkdirSync(dirname(OUT), { recursive: true });
+  // Varvtider och vallentid per serie läggs i en fil per lopp (laddas när loppet öppnas).
+  // Varvplaceringarna räknas här så att statistiken fungerar utan detaljfilerna.
+  if (!LIGHT) {
+    mkdirSync('data/races', { recursive: true });
+    for (const race of [...wc.races, ...(champ?.races ?? [])]) {
+      if (!race.results.some((r) => r.laps || r.rangeStages)) continue;
+      const nLaps = Math.max(0, ...race.results.map((r) => r.laps?.length ?? 0));
+      for (let i = 0; i < nLaps; i++) {
+        race.results.filter((r) => r.laps?.[i] != null && !r.irm).sort((a, b) => a.laps[i] - b.laps[i])
+          .forEach((r, k) => { (r.lapRanks ??= Array(nLaps).fill(null))[i] = k + 1; });
+      }
+      const detail = {};
+      for (const r of race.results) {
+        if (r.laps || r.rangeStages) detail[r.a] = { laps: r.laps, rangeStages: r.rangeStages };
+        delete r.laps; delete r.rangeStages;
+      }
+      await writeSeason(`data/races/${race.id}.json`, detail);
+    }
+  }
   await writeSeason(OUT, {
     season: `20${SEASON.slice(0, 2)}/${SEASON.slice(2)}`, seasonId: SEASON, source: 'ibu',
     updated: new Date().toISOString(), coverage: { analysis: true, notes: [] },

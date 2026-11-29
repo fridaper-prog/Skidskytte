@@ -299,6 +299,16 @@ function viewRace(id) {
   const liveInfo = race.live ? ` · <span class="live-dot"></span><b>Live</b>, uppdaterad ${new Date(race.liveUpdated).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' })}` : '';
   app.append(header(`${esc(race.location)} · ${esc(raceTitle(race))}`, `${fmtDate(race.date, true)}${race.start ? ` · ${new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' })}` : ''} · skjutning ${race.stages.map((p) => (p === 'P' ? 'L' : 'S')).join('-')}${liveInfo}`, race.gender === 'M' ? 'Herrar' : 'Damer'));
   if (!race.results.length) { viewPreview(race); return; }
+  // Hämta varvtider och vall per serie för loppet (egen fil) första gången det öppnas.
+  if (race.detail && !race.detailLoaded) {
+    race.detailLoaded = true;
+    fetch(`data/races/${encodeURIComponent(race.id)}.json`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d) return;
+      for (const r of race.results) if (d[r.a]) Object.assign(r, d[r.a]);
+      prepare(state.season);
+      if (location.hash === `#tavling-${race.id}`) render(false);
+    }).catch(() => {});
+  }
   const res = race.results;
   const out = el('<div class="stack"></div>');
   const podium = res.filter((r) => r.rank && r.rank <= 3).sort((a, b) => a.rank - b.rank);
