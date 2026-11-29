@@ -433,4 +433,9 @@ code { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; background
 @media (max-width: 520px) { .tip-picks { grid-template-columns: 1fr; gap: 6px; } .tip-picks label { grid-template-columns: 2.2em 1fr; align-items: center; font-size: 13px; } }
 .tips-share { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 tr.me td { font-weight: 700; }
+.tip-note { margin: 8px 0 0; font-size: 13px; }
+.tip-done .tip-head { margin-bottom: 4px; }
+.tip-done table td { padding-block: 6px; }
+.tip-hit { color: var(--good); font-weight: 700; }
+.tip-near { color: var(--gold); font-weight: 600; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }

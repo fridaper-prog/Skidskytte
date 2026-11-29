@@ -240,7 +240,7 @@ async function init() {
   }
   setupSeasonSelect();
   loadPrior();
-  fetch('config.json').then((r) => (r.ok ? r.json() : null)).then((c) => { state.config = c; if (location.hash === '#notiser') render(false); }).catch(() => {});
+  fetch('config.json').then((r) => (r.ok ? r.json() : null)).then((c) => { state.config = c; if (location.hash === '#notiser' || location.hash.startsWith('#tips')) render(false); }).catch(() => {});
   // Appen: hämta alltid senaste service worker och ladda om en gång när en ny version tagit över,
   // så att appen på hemskärmen inte fastnar på en gammal version.
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

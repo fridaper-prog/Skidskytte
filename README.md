@@ -29,7 +29,7 @@ En webbplats för att följa världscupen i skidskytte med liveresultat, ställn
 - **Sök** (förstoringsglaset eller tangenten `/`), **dela-knapp**, **mörkt läge**.
 - **Tester och larm:** datan kontrolleras och alla sidor testas i en riktig webbläsare innan något publiceras. Om något går fel öppnas ett ärende i repot med etiketten `larm` (GitHub skickar notis), och det stängs automatiskt när det fungerar igen.
 - **Arenor och väder:** väder vid start för varje lopp (Open-Meteo, `scripts/fetch-weather.mjs` → `data/weather.json`), arenasidor med segrare, fältets träff och vind, samt varje åkares bästa arenor.
-- **Tipsspel:** tippa pallen i kommande lopp. Tipsen sparas i webbläsaren och delas med en länk; den som öppnar länken får in tipparen i sin liga. Sajtens modell är med som deltagare.
+- **Tipsspel:** gemensam liga via länk. Alla tippar pallen inför nästa tävling, ser varandras tips (när loppet startat) och en poängtabell. Sajtens modell är med som deltagare. Tipsen sparas i Supabase: kör `docs/tipsliga.sql` och lägg `supabaseUrl` och `supabaseKey` (publik nyckel) i `config.json`.
 - **Modellutvärdering:** `node scripts/eval-model.mjs` bakåttestar prognosmodellen på alla säsonger och letar bättre parametrar.
 - **Namnrättelser:** lägg till `"IBU-id": "Namn"` i `data/name-overrides.json`.
 
