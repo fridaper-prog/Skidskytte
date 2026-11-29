@@ -33,7 +33,7 @@ const done = s.races.find((r) => r.status === 'done');
 const upcoming = s.races.find((r) => r.status !== 'done');
 const relay = (s.relays ?? []).find((r) => r.status === 'done') ?? s.relays?.[0];
 const athlete = done?.results[0]?.a ?? Object.keys(s.athletes)[0];
-const routes = ['oversikt', 'stallning', 'tavlingar', 'stafett', 'skytte', 'spar', 'vallen', 'akare', 'jamfor', 'nationer', 'nyheter', 'mastskap',
+const routes = ['oversikt', 'stallning', 'tavlingar', 'stafett', 'skytte', 'spar', 'vallen', 'akare', 'jamfor', 'nationer', 'nyheter', 'mastskap', 'notiser',
   done && `tavling-${done.id}`, upcoming && `tavling-${upcoming.id}`, relay && `stafett-${relay.id}`, athlete && `akare-${athlete}`].filter(Boolean);
 
 const failures = [];

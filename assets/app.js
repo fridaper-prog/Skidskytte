@@ -783,6 +783,46 @@ function viewNews() {
   app.append(out);
 }
 
+
+// ---------- Notiser och app ----------
+
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
+
+function viewApp() {
+  const topic = state.config?.ntfyTopic;
+  const ntfyWeb = topic ? `https://ntfy.sh/${encodeURIComponent(topic)}` : null;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
+  app.append(header('Notiser och app', 'Ha sajten som en app på hemskärmen och få notiser när loppen startar och avgörs.', 'Appen'));
+  const out = el('<div class="stack"></div>');
+  const inst = card('Lägg till på hemskärmen', standalone
+    ? '<p style="margin:0">Du använder redan appen från hemskärmen.</p>'
+    : `<ol class="steps">${ios
+      ? '<li>Öppna sajten i <b>Safari</b>.</li><li>Tryck på dela-knappen (fyrkanten med en pil uppåt).</li><li>Välj <b>Lägg till på hemskärmen</b> och tryck <b>Lägg till</b>.</li>'
+      : '<li>Öppna sajten i <b>Chrome</b>.</li><li>Tryck på knappen nedan, eller välj <b>Installera app</b> i menyn med tre prickar.</li>'}</ol>
+      ${ios ? '' : '<button type="button" class="fav-btn on" id="install-btn">Installera appen</button>'}`);
+  out.append(inst);
+  inst.querySelector('#install-btn')?.addEventListener('click', async () => {
+    if (!installPrompt) { alertInline(inst, 'Välj Installera app i webbläsarens meny (tre prickar).'); return; }
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+  });
+  out.append(card('Notiser', topic ? `
+    <p style="margin:0 0 10px;max-width:65ch">Notiserna skickas via <b>ntfy</b>, en gratis notistjänst. Du får en notis 15 minuter före varje världscuplopp och när loppet är avgjort, med pallen och bästa svensk.</p>
+    <ol class="steps">
+      <li>Installera appen <b>ntfy</b> (finns i App Store och Google Play).</li>
+      <li>Tryck på <b>+</b> och prenumerera på kanalen <code id="topic">${esc(topic)}</code> <button type="button" class="link" id="copy-topic">Kopiera</button></li>
+      <li>Klart. Vill du hellre ha notiser i datorn: öppna <a href="${esc(ntfyWeb)}" target="_blank" rel="noopener">${esc(ntfyWeb.replace('https://', ''))}</a> och tryck på klockan för att slå på notiser i webbläsaren.</li>
+    </ol>` : '<p class="muted" style="margin:0">Notiser är inte inställda.</p>'));
+  out.querySelector('#copy-topic')?.addEventListener('click', async (e) => {
+    try { await navigator.clipboard.writeText(topic); e.target.textContent = 'Kopierat'; } catch { const r = document.createRange(); r.selectNodeContents(out.querySelector('#topic')); getSelection().removeAllRanges(); getSelection().addRange(r); }
+  });
+  app.append(out);
+}
+function alertInline(box, msg) { box.querySelector('.inline-msg')?.remove(); box.append(el(`<p class="inline-msg muted" style="margin:8px 0 0">${esc(msg)}</p>`)); }
+
 // ---------- Inför loppet ----------
 
 const fmtOdds = (p) => { const o = toOdds(p); return o == null ? '–' : o >= 100 ? Math.round(o).toString() : o.toFixed(2).replace('.', ','); };
@@ -986,7 +1026,7 @@ function viewRelay(id) {
 const views = {
   oversikt: viewOverview, stallning: viewStandings, tavlingar: viewCalendar, tavling: viewRace,
   skytte: viewShooting, spar: viewCourse, vallen: viewRange, akare: (id) => (id ? viewAthlete(id) : viewAthletes()),
-  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp, nyheter: viewNews,
+  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp, nyheter: viewNews, notiser: viewApp,
 };
 const tabOf = { tavling: 'tavlingar' };
 
@@ -1168,6 +1208,8 @@ async function init() {
   }
   setupSeasonSelect();
   loadPrior();
+  fetch('config.json').then((r) => (r.ok ? r.json() : null)).then((c) => { state.config = c; if (location.hash === '#notiser') render(false); }).catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   fetch(`data/news.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d?.items) return;
     state.news = d;

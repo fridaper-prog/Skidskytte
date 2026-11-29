@@ -74,6 +74,42 @@ async function dispatchFullUpdate() {
   console.log(`Startade full uppdatering: ${res.status}`);
 }
 
+// ---------- Notiser via ntfy ----------
+const config = JSON.parse(readFileSync('config.json', 'utf8'));
+const DISC_SV = { SP: 'Sprint', PU: 'Jaktstart', IN: 'Distans', SI: 'Kort distans', MS: 'Masstart' };
+const RELAY_SV = { M: 'Stafett herrar', W: 'Stafett damer', MX: 'Mixedstafett', SMX: 'Singelmixed' };
+const raceName = (r) => (r.category ? RELAY_SV[r.category] : `${DISC_SV[r.discipline] ?? r.discipline} ${r.gender === 'M' ? 'herrar' : 'damer'}`);
+const clockSv = (iso) => new Date(`${iso}Z`).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' });
+// Redan skickade notiser sparas i live.json så att ingen skickas två gånger.
+let sent = [];
+try {
+  const prev = await fetch(`https://raw.githubusercontent.com/${repo}/live/live.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : {}));
+  sent = prev.sent ?? [];
+} catch { /* första gången */ }
+async function notify(key, title, message, path) {
+  if (sent.includes(key) || !config.ntfyTopic) return;
+  sent.push(key);
+  if (DRY) { console.log(`[notis] ${title}: ${message}`); return; }
+  try {
+    const res = await fetch('https://ntfy.sh/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: config.ntfyTopic, title, message, tags: ['dart'], click: `${config.site}#${path}` }),
+    });
+    console.log(`Notis "${title}": ${res.status}`);
+  } catch (e) { console.warn(`Notis misslyckades: ${e.message}`); }
+}
+const nameOfId = (id) => athletes[id]?.name ?? season.athletes[id]?.name ?? id;
+function resultMessage(r, results) {
+  if (r.category) {
+    const top = results.filter((x) => x.rank && x.rank <= 3).sort((a, b) => a.rank - b.rank).map((x) => `${x.rank}. ${x.nat}`).join('  ');
+    const swe = results.find((x) => x.nat === 'SWE');
+    return `${top}${swe?.rank && swe.rank > 3 ? ` · Sverige ${swe.rank}:a` : ''}`;
+  }
+  const top = results.filter((x) => x.rank && x.rank <= 3).sort((a, b) => a.rank - b.rank).map((x) => `${x.rank}. ${nameOfId(x.a)}`).join('  ');
+  const swe = results.filter((x) => x.rank && (athletes[x.a]?.nat ?? season.athletes[x.a]?.nat) === 'SWE').sort((a, b) => a.rank - b.rank)[0];
+  return `${top}${swe && swe.rank > 3 ? ` · Bästa svensk: ${nameOfId(swe.a)} ${swe.rank}:a` : ''}`;
+}
+
 const started = Date.now();
 const finishedIds = new Set();
 let lastJson = '';
@@ -82,7 +118,7 @@ while (Date.now() - started < LIVE_MINUTES * 60e3) {
   const active = schedule.filter((r) => r.start && inWindow(r) && !(r.status === 'done' && r.official && !FORCE));
   // Sluta när alla lopp i fönstret är klara (de ligger kvar i live.json tills sajten byggts om).
   if (!active.length || (finishedIds.size && active.every((r) => finishedIds.has(r.id)))) break;
-  const out = { updated: new Date().toISOString(), races: [], athletes };
+  const out = { updated: new Date().toISOString(), races: [], athletes, sent };
   const comps = {};
   for (const r of active) {
     try {
@@ -93,6 +129,10 @@ while (Date.now() - started < LIVE_MINUTES * 60e3) {
       const done = isFinished(c) && res.IsResult !== false;
       const results = res.IsStartList ? [] : relay ? normalizeRelay(res, person, relayCategory(c)) : normalizeIndividual(res, person, r.gender);
       out.races.push({ id: r.id, relay, status: done ? 'done' : c.IsLive || results.length ? 'live' : 'scheduled', statusText: c.StatusText ?? null, results });
+      const path = `${relay ? 'stafett' : 'tavling'}-${r.id}`;
+      const t = Date.parse(`${r.start}Z`);
+      if (!done && clock() < t) await notify(`start:${r.id}`, `Snart start: ${raceName(r)}`, `${r.location} kl. ${clockSv(r.start)}. Följ loppet live.`, path);
+      if (done) await notify(`done:${r.id}`, `${raceName(r)} i ${r.location} är avgjord`, resultMessage(r, results), path);
       if (done && !finishedIds.has(r.id)) {
         finishedIds.add(r.id);
         await dispatchFullUpdate();
@@ -101,7 +141,7 @@ while (Date.now() - started < LIVE_MINUTES * 60e3) {
       console.warn(`${r.id}: ${e.message}`);
     }
   }
-  const json = JSON.stringify(out.races);
+  const json = JSON.stringify([out.races, sent]);
   if (json !== lastJson) {
     lastJson = json;
     await publish(out);
