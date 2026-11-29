@@ -205,6 +205,9 @@ function careerCard(id) {
   return box;
 }
 
+// Visas i sidfoten så att man kan se vilken version telefonen kör.
+const APP_VERSION = '29 nov 13.00';
+
 async function init() {
   document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => setGender(b.dataset.gender)));
   setGender(state.gender, false);
@@ -236,7 +239,16 @@ async function init() {
   setupSeasonSelect();
   loadPrior();
   fetch('config.json').then((r) => (r.ok ? r.json() : null)).then((c) => { state.config = c; if (location.hash === '#notiser') render(false); }).catch(() => {});
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Appen: hämta alltid senaste service worker och ladda om en gång när en ny version tagit över,
+  // så att appen på hemskärmen inte fastnar på en gammal version.
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) { reloaded = true; location.reload(); }
+    });
+  }
   fetch(`data/news.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d?.items) return;
     state.news = d;
@@ -254,7 +266,7 @@ async function init() {
     document.getElementById('banner').innerHTML = `<div class="banner"><b>Källa: Wikipedia.</b> ${(s.coverage?.notes ?? []).map(esc).join(' ')} Åk- och vallentider kommer när IBU-datan är inkopplad.</div>`;
   }
   const SRC = { ibu: 'IBU (bw.biathlonresults.com)', wikipedia: 'de.wikipedia.org (CC BY-SA)', demo: 'demodata' };
-  document.getElementById('foot').innerHTML = `Åkarbilder: Wikimedia Commons (fotograf och licens anges på varje profil) · Data: ${SRC[s.source] ?? s.source} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm', dateStyle: 'medium', timeStyle: 'short' })}`;
+  document.getElementById('foot').innerHTML = `Version ${APP_VERSION} · Åkarbilder: Wikimedia Commons (fotograf och licens anges på varje profil) · Data: ${SRC[s.source] ?? s.source} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm', dateStyle: 'medium', timeStyle: 'short' })}`;
   window.addEventListener('hashchange', () => render());
   startLive(state, () => {
     prepare(state.season);
