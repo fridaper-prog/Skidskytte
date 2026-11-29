@@ -58,11 +58,9 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  padding-top: env(safe-area-inset-top, 0px); /* toppfältet hamnar under klockan, så innehållet börjar under det */
   font: 15px/1.5 var(--font-body);
   -webkit-tap-highlight-color: transparent;
 }
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--ink); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
@@ -75,7 +73,7 @@ a:hover { text-decoration: underline; }
 .num, .tile .v, td.r, .rk { font-variant-numeric: tabular-nums; }
 
 /* ---------- Toppfält ---------- */
-.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--ink); color: var(--on-ink); }
+.top { position: sticky; top: 0; z-index: 20; background: var(--ink); color: var(--on-ink); padding-top: env(safe-area-inset-top, 0px); } /* fältet täcker klockan på iPhone; innehållet börjar under det */
 .top-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 10px; }
 .brand { font: 700 19px/1 var(--font-num); letter-spacing: .02em; color: var(--on-ink); display: flex; align-items: center; gap: 10px; text-transform: uppercase; }
 .brand:hover { text-decoration: none; }

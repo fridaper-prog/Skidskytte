@@ -110,7 +110,7 @@ function viewOverview() {
   if (hasAnalysis() && relayCard) blocks.push(relayCard);
   if (next) {
     const fav = raceForecast(next).slice(0, 3);
-    blocks.unshift(card(next.live ? 'Pågår nu' : 'Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtWhen(next)}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span><span class="badge next">${next.startList ? 'Startlista klar' : 'Kommande'}</span></a>
+    blocks.unshift(card(next.live ? 'Pågår nu' : 'Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtWhen(next)}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span>${next.live ? '<span class="badge live">Pågår</span>' : `<span class="badge next">${next.startList ? 'Startlista klar' : 'Kommande'}</span>`}</a>
       ${fav.length ? `<div style="margin-top:10px;display:grid;gap:4px">${fav.map((f, i) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${i + 1}. ${who(f.a)}</span><span class="muted">${pct0(f.win)} · odds ${fmtOdds(f.win)}</span></div>`).join('')}<a href="${href('tavling', next.id)}" style="font-size:14px;margin-top:4px">Favoriter och startlista</a></div>` : ''}`, '<a href="#tavlingar">Hela kalendern</a>'));
   }
   app.append(el('<div class="stack"></div>'));
