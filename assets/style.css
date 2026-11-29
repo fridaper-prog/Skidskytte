@@ -406,3 +406,5 @@ code { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; background
 @media (max-width: 399px) { .brand { display: none; } }
 @media (max-width: 1023px) { .top .menu-top { display: none; } }
 @media (max-width: 399px) { .brand { display: flex; } .brand > span:last-child { display: none; } }
+.btn-row { align-items: center; margin-bottom: 14px; }
+.btn-row .fav-btn { margin: 0; }
