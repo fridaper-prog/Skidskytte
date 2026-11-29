@@ -16,6 +16,9 @@ import { writeSeason } from './lib/common.mjs';
 const UA = 'SkidskytteStats/1.0 (biathlon statistics site)';
 const OUT = 'data/photos.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Tidsbudget: hinner sökningen inte klart sparas det som hittats, och nästa körning fortsätter.
+const START = Date.now(), BUDGET = Number(process.env.PHOTO_MINUTES || 12) * 60e3;
+const timeLeft = () => Date.now() - START < BUDGET;
 
 // Höj VERSION när sökningen förbättras, så görs en ny fullständig sökning direkt.
 const VERSION = 2;
@@ -72,8 +75,12 @@ function matches(title, a) {
 }
 
 // 2) Commons-kategorin för de som saknar huvudbild.
+// Tidigare hittade bilder behålls (så att sökningen kan fortsätta där den slutade).
+const prevPhotos = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')).photos ?? {} : {};
+const tried = new Set(existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')).tried ?? [] : []);
 for (const [id, cat] of catOf) {
-  if (fileOf.has(id) || !people.get(id)) continue;
+  if (fileOf.has(id) || !people.get(id) || prevPhotos[id] || tried.has(id) || !timeLeft()) continue;
+  tried.add(id);
   const d = await commons({ action: 'query', list: 'categorymembers', cmtitle: `Category:${cat}`, cmtype: 'file', cmlimit: '40' });
   const pick = (d.query?.categorymembers ?? []).map((m) => m.title.replace(/^File:/, '')).find((t) => /\.jpe?g$/i.test(t) && !SKIP.test(t) && matches(t, people.get(id)))
     ?? (d.query?.categorymembers ?? []).map((m) => m.title.replace(/^File:/, '')).find((t) => /\.jpe?g$/i.test(t) && !SKIP.test(t));
@@ -83,7 +90,8 @@ for (const [id, cat] of catOf) {
 
 // 3) Sökning på filnamn för årets åkare som fortfarande saknar bild.
 for (const id of current) {
-  if (fileOf.has(id) || !people.get(id)) continue;
+  if (fileOf.has(id) || !people.get(id) || prevPhotos[id] || tried.has(`s:${id}`) || !timeLeft()) continue;
+  tried.add(`s:${id}`);
   const a = people.get(id);
   const fam = a.name.split(/\s+/).at(-1);
   for (const q of [`${foldDe(fam)} biathlon`, `${a.name} biathlon`]) {
@@ -124,9 +132,12 @@ for (let i = 0; i < titles.length; i += 50) {
 }
 
 const photos = {};
+for (const [id, p] of Object.entries(prevPhotos)) if (!fileOf.has(id)) photos[id] = p;
 for (const [id, file] of fileOf) {
   const i = info.get(file);
-  if (i?.src) photos[id] = i;
+  if (i?.src) photos[id] = prevPhotos[id]?.remote === i.src && prevPhotos[id].localFrom ? prevPhotos[id] : i;
 }
-await writeSeason(OUT, { updated: new Date().toISOString(), version: VERSION, source: 'Wikimedia Commons', photos });
+const done = timeLeft();
+await writeSeason(OUT, { updated: done ? new Date().toISOString() : (existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')).updated : null), version: done ? VERSION : 1, source: 'Wikimedia Commons', photos, tried: done ? [] : [...tried] });
+if (!done) console.log('Tidsbudgeten tog slut – fortsätter vid nästa körning.');
 console.log(`Sparade ${Object.keys(photos).length} bilder.`);

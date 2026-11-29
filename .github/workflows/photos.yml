@@ -1,0 +1,49 @@
+name: Åkarbilder
+
+# Söker fria åkarbilder på Wikimedia Commons och laddar ner miniatyrer till
+# data/photos/. Körs separat från resultaten så att den aldrig fördröjer dem.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 3 * * *'   # varje natt; söker bara på nytt när listan är äldre än en vecka
+
+permissions:
+  contents: write
+  actions: write   # starta publicering av sajten efteråt
+
+concurrency:
+  group: photos
+  cancel-in-progress: false
+
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sök bilder (högst 15 min)
+        env:
+          PHOTO_MINUTES: 15
+        run: node scripts/fetch-photos.mjs || echo "Sökningen misslyckades."
+      - name: Ladda ner miniatyrer (högst 15 min)
+        env:
+          PHOTO_MINUTES: 15
+        run: node scripts/download-photos.mjs || echo "Nedladdningen misslyckades."
+      - name: Spara och publicera
+        run: |
+          if ! git diff --quiet -- data/ || [ -n "$(git ls-files --others --exclude-standard data/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+            git add data/photos.json data/photos
+            git commit -m "Uppdatera åkarbilder"
+            for i in 1 2 3; do
+              git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && break
+              sleep 5
+            done
+            # Publicera sajten med de nya bilderna.
+            curl -s -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/site.yml/dispatches" -d "{\"ref\":\"$GITHUB_REF_NAME\"}"
+          fi
