@@ -1006,12 +1006,22 @@ function setGender(g, rerender = true) {
   if (rerender) render(false);
 }
 
+// Utfällbar meny på mobil.
+function setMenu(open) {
+  const nav = document.getElementById('side-nav');
+  if (!nav) return;
+  nav.classList.toggle('open', open);
+  document.querySelector('.nav-backdrop').hidden = !open;
+  document.querySelector('.menu-btn')?.setAttribute('aria-expanded', open);
+  if (open) nav.querySelector('a.on, a')?.focus();
+}
+
 function syncChampTab() {
-  const tab = document.querySelector('.tabs a[data-tab="mastskap"]');
   const ch = state.season?.champ;
-  if (!tab) return;
-  tab.hidden = !ch;
-  if (ch) tab.textContent = ch.title;
+  document.querySelectorAll('[data-tab="mastskap"]').forEach((tab) => {
+    tab.hidden = !ch;
+    if (ch) tab.textContent = ch.title;
+  });
 }
 
 function render(scrollTop = true) {
@@ -1020,12 +1030,14 @@ function render(scrollTop = true) {
   const y = window.scrollY;
   app.replaceChildren();
   const tab = tabOf[view] ?? view;
-  document.querySelectorAll('.tabs a').forEach((a) => {
+  document.querySelectorAll('[data-tab]').forEach((a) => {
     const on = a.dataset.tab === tab;
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-    if (on) { const nav = a.parentElement; nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2; }
   });
+  // Markera Meny-knappen när sidan bara finns i den utfällbara menyn.
+  document.querySelector('.menu-btn')?.classList.toggle('on', !['oversikt', 'stallning', 'tavlingar', 'nyheter'].includes(tab));
+  setMenu(false);
   if (!view) { app.append(el('<p>Sidan finns inte. <a href="#oversikt">Till översikten</a></p>')); return; }
   if (state.swe) {
     const note = el('<div class="filter-note"><span class="flag-se"></span>Visar bara svenska åkare. <button type="button" class="link">Visa alla</button></div>');
@@ -1040,7 +1052,7 @@ function updateLiveBanner() {
   const live = allRaces(state.season).filter((r) => r.live);
   let el2 = document.getElementById('live-banner');
   if (!live.length) { el2?.remove(); return; }
-  if (!el2) { el2 = document.createElement('div'); el2.id = 'live-banner'; el2.className = 'wrap'; document.getElementById('banner').before(el2); }
+  if (!el2) { el2 = document.createElement('div'); el2.id = 'live-banner'; document.getElementById('banner').before(el2); }
   const t = live[0].liveUpdated ? new Date(live[0].liveUpdated).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' }) : '';
   el2.innerHTML = `<div class="banner live-banner"><span class="live-dot"></span><b>Live</b> ${live.map((r) => `<a href="${href(r.category ? 'stafett' : 'tavling', r.id)}">${esc(r.location)} · ${r.category ? RELAY_NAME[r.category] : `${esc(raceTitle(r))} ${r.gender === 'M' ? 'herrar' : 'damer'}`}</a>`).join(', ')} <span class="muted">· uppdateras varje minut · senast ${t}</span></div>`;
 }
@@ -1078,7 +1090,7 @@ function setupSeasonSelect() {
 function updateSeasonNote() {
   let n = document.getElementById('season-note');
   if (state.isCurrent !== false) { n?.remove(); return; }
-  if (!n) { n = document.createElement('div'); n.id = 'season-note'; n.className = 'wrap'; document.getElementById('banner').after(n); }
+  if (!n) { n = document.createElement('div'); n.id = 'season-note'; document.getElementById('banner').after(n); }
   n.innerHTML = `<div class="banner">Du tittar på säsongen <b>${esc(state.season.season)}</b>. <button type="button" class="link">Till innevarande säsong</button></div>`;
   n.querySelector('button').onclick = () => { const sel = document.getElementById('season-select'); sel.value = state.seasons[0].id; sel.onchange(); };
 }
@@ -1138,6 +1150,10 @@ function careerCard(id) {
 async function init() {
   document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => setGender(b.dataset.gender)));
   setGender(state.gender, false);
+  document.querySelector('.menu-btn')?.addEventListener('click', () => setMenu(true));
+  document.querySelector('.side-close')?.addEventListener('click', () => setMenu(false));
+  document.querySelector('.nav-backdrop')?.addEventListener('click', () => setMenu(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
   const sweBtn = document.getElementById('swe-toggle');
   const syncSwe = () => { sweBtn.classList.toggle('on', state.swe); sweBtn.setAttribute('aria-pressed', state.swe); };
   syncSwe();

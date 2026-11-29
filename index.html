@@ -30,26 +30,40 @@
       </div>
       </div>
     </div>
-    <div class="tabs-row">
-      <nav class="wrap tabs" aria-label="Sektioner">
-        <a href="#oversikt" data-tab="oversikt">Översikt</a>
-        <a href="#stallning" data-tab="stallning">Världscupen</a>
-        <a href="#nyheter" data-tab="nyheter">Nyheter</a>
-        <a href="#tavlingar" data-tab="tavlingar">Tävlingar</a>
-        <a href="#stafett" data-tab="stafett">Stafett</a>
-        <a href="#skytte" data-tab="skytte">Skytte</a>
-        <a href="#spar" data-tab="spar">Spåret</a>
-        <a href="#vallen" data-tab="vallen">Vallen</a>
-        <a href="#akare" data-tab="akare">Åkare</a>
-        <a href="#jamfor" data-tab="jamfor">Jämför</a>
-        <a href="#nationer" data-tab="nationer">Nationer</a>
-        <a href="#mastskap" data-tab="mastskap" hidden>VM</a>
-      </nav>
-    </div>
   </header>
-  <div id="banner" class="wrap"></div>
-  <main id="app" class="wrap"><p class="muted">Laddar…</p></main>
-  <footer class="wrap foot" id="foot"></footer>
+  <div class="layout wrap">
+    <nav class="side" id="side-nav" aria-label="Meny">
+      <div class="side-head"><b>Meny</b><button type="button" class="side-close" aria-label="Stäng menyn">✕</button></div>
+      <a href="#oversikt" data-tab="oversikt">Översikt</a>
+      <a href="#nyheter" data-tab="nyheter">Nyheter</a>
+      <p class="side-group">Tävling</p>
+      <a href="#stallning" data-tab="stallning">Världscupen</a>
+      <a href="#tavlingar" data-tab="tavlingar">Tävlingar</a>
+      <a href="#stafett" data-tab="stafett">Stafett</a>
+      <a href="#mastskap" data-tab="mastskap" hidden>VM</a>
+      <p class="side-group">Statistik</p>
+      <a href="#skytte" data-tab="skytte">Skytte</a>
+      <a href="#spar" data-tab="spar">Spåret</a>
+      <a href="#vallen" data-tab="vallen">Vallen</a>
+      <a href="#nationer" data-tab="nationer">Nationer</a>
+      <p class="side-group">Åkare</p>
+      <a href="#akare" data-tab="akare">Alla åkare</a>
+      <a href="#jamfor" data-tab="jamfor">Jämför</a>
+    </nav>
+    <div class="content">
+      <div id="banner"></div>
+      <main id="app"><p class="muted">Laddar…</p></main>
+      <footer class="foot" id="foot"></footer>
+    </div>
+  </div>
+  <nav class="bottom-nav" aria-label="Snabbmeny">
+    <a href="#oversikt" data-tab="oversikt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Översikt</span></a>
+    <a href="#stallning" data-tab="stallning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v3a5 5 0 0 1-10 0zM4 5h3v2a3 3 0 0 1-3-2zm13 0h3a3 3 0 0 1-3 2zM10 13h4v3h-4zm-3 4h10v3H7z"/></svg><span>Cupen</span></a>
+    <a href="#tavlingar" data-tab="tavlingar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm-1 5h16M8 3v4m8-4v4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Lopp</span></a>
+    <a href="#nyheter" data-tab="nyheter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zm13 4h3v8a2 2 0 0 1-2 2M7 8h7M7 12h7M7 16h4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Nyheter</span></a>
+    <button type="button" class="menu-btn" aria-controls="side-nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Meny</span></button>
+  </nav>
+  <div class="nav-backdrop" hidden></div>
   <div id="tip" class="tip" role="status" hidden></div>
 <!--/SHELL-->
   <script type="module" src="assets/app.js"></script>
