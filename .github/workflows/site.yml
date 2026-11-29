@@ -47,6 +47,9 @@ jobs:
           done
           node scripts/seasons-index.mjs
 
+      - name: Åkarbilder från Wikimedia Commons (förnyas en gång i veckan)
+        run: node scripts/fetch-photos.mjs || echo "Kunde inte uppdatera bilderna."
+
       - name: Spara ny data i repot
         run: |
           if ! git diff --quiet -- data/; then

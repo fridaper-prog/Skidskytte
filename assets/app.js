@@ -35,6 +35,15 @@ function displayName(name) {
 const A = (id) => state.season.athletes[id] ?? { name: id, nat: '' };
 const nameOf = (id) => displayName(A(id).name);
 const href = (view, arg) => `#${view}${arg ? `-${encodeURIComponent(arg)}` : ''}`;
+// Åkarbild (Wikimedia Commons) eller initialer.
+const photoOf = (id) => state.photos?.[id];
+function avatar(id, size = 28) {
+  const p = photoOf(id);
+  if (p) return `<img class="avatar" src="${esc(p.src)}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" style="width:${size}px;height:${size}px" title="Foto: ${esc(p.artist)} (${esc(p.license)})" onerror="this.classList.add('broken')">`;
+  const ini = nameOf(id).split(/\s+/).map((w) => w[0]).filter(Boolean);
+  return `<span class="avatar ini" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" aria-hidden="true">${esc((ini[0] ?? '') + (ini.at(-1) ?? ''))}</span>`;
+}
+const whoPic = (id, nat = true) => `<span class="with-pic">${avatar(id)}${who(id, nat)}</span>`;
 const who = (id, nat = true) => `<span class="name${isFav(id) ? ' fav' : ''}">${isFav(id) ? '<span class="star" aria-label="Favorit">★</span>' : ''}<a href="${href('akare', id)}">${esc(nameOf(id))}</a>${nat ? `<span class="nat">${esc(A(id).nat)}</span>` : ''}</span>`;
 const raceTitle = (r) => `${DISC[r.discipline] ?? r.discipline}${r.km ? ` ${String(r.km).replace('.', ',')} km` : ''}`;
 const raceLink = (r) => `<a href="${href('tavling', r.id)}">${esc(r.location)} · ${esc(raceTitle(r))}</a>`;
@@ -42,6 +51,8 @@ const G = () => (state.gender === 'M' ? 'herrar' : 'damer');
 const done = () => racesFor(state.season, state.gender).filter((r) => r.done);
 const minRacesDefault = () => Math.max(1, Math.min(3, Math.ceil(done().length / 4)));
 const time = (s) => `<span class="time">${s}</span>`;
+// "sön 29 nov · 13:00" (lokal tid)
+const fmtWhen = (r) => `${fmtDate(r.date, true)}${r.start ? ` · ${new Date(`${r.start}Z`).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' })}` : ''}`;
 // Finns åktider/vallentider (IBU-analys) för vald klass?
 const hasAnalysis = () => done().some((r) => r.results.some((x) => x.course != null || x.range != null));
 const noAnalysisCard = (what) => card(`${what} saknas än`, `<p class="muted" style="margin:0;max-width:60ch">${what} kommer från IBU:s detaljerade tidtagning. Wikipedia, som är källan just nu, har bara placering, tid och skytte. Så fort IBU-nyckeln är inlagd fylls den här sidan i automatiskt.</p>`);
@@ -127,7 +138,7 @@ function viewOverview() {
   if (st[0]) {
     const lead = st[0], second = st[1];
     blocks.push(el(`<section class="card leader">
-      <div class="bib" aria-label="Gula nummerlappen">1</div>
+      <div class="leader-pic">${photoOf(lead.id) ? avatar(lead.id, 64) : '<div class="bib" aria-label="Gula nummerlappen">1</div>'}${photoOf(lead.id) ? '<span class="bib sm" aria-label="Gula nummerlappen">1</span>' : ''}</div>
       <div><p class="eyebrow">Bär gula nummerlappen</p><div class="who"><a href="${href('akare', lead.id)}">${esc(nameOf(lead.id))}</a></div>
       <div class="meta">${esc(lead.nat)} · ${lead.wins} segrar · ${lead.podiums} pallar</div></div>
       <div class="pts">${lead.pts}<small>${second ? `${lead.pts - second.pts} p före ${esc(nameOf(second.id))}` : 'poäng'}</small></div>
@@ -143,7 +154,7 @@ function viewOverview() {
     blocks.push(card('Dina favoriter', table({
       rows, sortKey: 'rank', asc: true,
       cols: [
-        { key: 'id', label: 'Åkare', html: (r) => who(r.id), sort: false },
+        { key: 'id', label: 'Åkare', html: (r) => whoPic(r.id), sort: false },
         { key: 'rank', label: 'VC', r: true, html: (r) => (r.rank ? `${r.rank}:a` : '–'), asc: true },
         { key: 'pts', label: 'Poäng', r: true },
         { key: 'form', label: 'Form', r: true, html: (r) => fmtNum(r.form), asc: true },
@@ -165,7 +176,7 @@ function viewOverview() {
     rows: sw(st), limit: 10, sortKey: 'pts', stick: true,
     cols: [
       { key: '_rank', label: '#', html: (r) => (r._rank === 1 ? '<span class="bib sm">1</span>' : rankBadge(r._rank)), asc: true },
-      { key: 'name', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
+      { key: 'name', label: 'Åkare', html: (r) => whoPic(r.id), val: (r) => nameOf(r.id) },
       { key: 'pts', label: 'Poäng', r: true, html: (r) => time(r.pts) },
       { key: 'gap', label: 'Efter', r: true, html: (r) => (r.pts === st[0].pts ? '' : `−${st[0].pts - r.pts}`), sort: false },
     ],
@@ -210,7 +221,7 @@ function viewOverview() {
   if (hasAnalysis() && relayCard) blocks.push(relayCard);
   if (next) {
     const fav = raceForecast(next).slice(0, 3);
-    blocks.push(card('Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtDate(next.date, true)}${next.start ? ` · ${new Date(`${next.start}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : ''}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span><span class="badge next">${next.startList ? 'Startlista klar' : 'Kommande'}</span></a>
+    blocks.unshift(card(next.live ? 'Pågår nu' : 'Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtWhen(next)}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span><span class="badge next">${next.startList ? 'Startlista klar' : 'Kommande'}</span></a>
       ${fav.length ? `<div style="margin-top:10px;display:grid;gap:4px">${fav.map((f, i) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${i + 1}. ${who(f.a)}</span><span class="muted">${pct0(f.win)} · odds ${fmtOdds(f.win)}</span></div>`).join('')}<a href="${href('tavling', next.id)}" style="font-size:14px;margin-top:4px">Favoriter och startlista</a></div>` : ''}`, '<a href="#tavlingar">Hela kalendern</a>'));
   }
   app.append(el('<div class="stack"></div>'));
@@ -244,7 +255,7 @@ function viewStandings() {
     rows: sw(st), sortKey: 'pts', stick: true,
     cols: [
       { key: '_rank', label: '#', html: (r) => (r._rank === 1 ? `<span class="bib sm" title="${disc ? 'Röda nummerlappen' : 'Gula nummerlappen'}" style="${disc ? 'background:var(--miss);color:#fff' : ''}">1</span>` : rankBadge(r._rank)), asc: true },
-      { key: 'name', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
+      { key: 'name', label: 'Åkare', html: (r) => whoPic(r.id), val: (r) => nameOf(r.id) },
       { key: 'pts', label: 'Poäng', r: true, html: (r) => time(r.pts) },
       { key: 'gap', label: 'Efter', r: true, val: (r) => leader - r.pts, html: (r) => (r.pts === leader ? '' : `−${leader - r.pts}`), asc: true },
       ...discCols,
@@ -270,7 +281,7 @@ function viewCalendar() {
   for (const list of byEvent.values()) {
     const ev = el(`<section class="event"><div class="event-head"><h2>${esc(list[0].location)}</h2><span class="nat">${esc(list[0].nat ?? '')}</span><span class="muted">${fmtDate(list[0].date)}–${fmtDate(list.at(-1).date)}</span></div></section>`);
     ev.insertAdjacentHTML('beforeend', list.map((r) => (r.relay ? relayItem(r, false) : `<a class="race-item" href="${href('tavling', r.id)}">
-      <span class="when">${fmtDate(r.date, true)}</span><span class="what">${esc(raceTitle(r))}</span>
+      <span class="when">${fmtWhen(r)}</span><span class="what">${esc(raceTitle(r))}</span>
       ${r.done && r.winner ? `<span class="win"><span class="dot-gold"></span>${esc(nameOf(r.winner.a))}</span>` : r.status === 'live' ? '<span class="badge live">Pågår</span>' : `<span class="badge${r.id === nextId ? ' next' : ''}">${r.id === nextId ? 'Nästa' : 'Kommande'}</span>`}
     </a>`)).join(''));
     out.append(ev);
@@ -283,8 +294,8 @@ function viewRace(id) {
   const race = [...state.season.races, ...(state.season.champ?.races ?? [])].find((r) => r.id === id);
   if (!race) { app.append(el('<p>Loppet hittades inte. <a href="#tavlingar">Till kalendern</a></p>')); return; }
   if (race.gender !== state.gender) setGender(race.gender, false);
-  const liveInfo = race.live ? ` · <span class="live-dot"></span><b>Live</b>, uppdaterad ${new Date(race.liveUpdated).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : '';
-  app.append(header(`${esc(race.location)} · ${esc(raceTitle(race))}`, `${fmtDate(race.date, true)}${race.start ? ` · ${new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : ''} · skjutning ${race.stages.map((p) => (p === 'P' ? 'L' : 'S')).join('-')}${liveInfo}`, race.gender === 'M' ? 'Herrar' : 'Damer'));
+  const liveInfo = race.live ? ` · <span class="live-dot"></span><b>Live</b>, uppdaterad ${new Date(race.liveUpdated).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' })}` : '';
+  app.append(header(`${esc(race.location)} · ${esc(raceTitle(race))}`, `${fmtDate(race.date, true)}${race.start ? ` · ${new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' })}` : ''} · skjutning ${race.stages.map((p) => (p === 'P' ? 'L' : 'S')).join('-')}${liveInfo}`, race.gender === 'M' ? 'Herrar' : 'Damer'));
   if (!race.results.length) { viewPreview(race); return; }
   const res = race.results;
   const out = el('<div class="stack"></div>');
@@ -292,7 +303,7 @@ function viewRace(id) {
   if (podium.length) {
     const C = ['var(--gold)', 'var(--silver)', 'var(--bronze)'], L = race.live ? ['Leder', '2:a', '3:a'] : ['Guld', 'Silver', 'Brons'];
     out.append(el(`<div class="podium">${podium.map((r) => `<div class="pod" style="--c:${C[r.rank - 1]}">
-      <div class="place">${L[r.rank - 1]}</div><div class="who">${who(r.a)}</div>
+      <div class="place">${L[r.rank - 1]}</div><div class="pod-pic">${avatar(r.a, 44)}</div><div class="who">${who(r.a)}</div>
       <div class="time">${r.rank === 1 ? fmtTime(r.total) : fmtBehind(r.behind)}</div>${shotsHtml(r.misses, race.stages)}</div>`).join('')}</div>`));
   }
   const shotsN = res.filter((r) => r.misses?.length).length * race.stages.length * 5;
@@ -315,7 +326,7 @@ function viewRace(id) {
     rows: sw(rows), sortKey: 'rank', asc: true, stick: true,
     cols: [
       { key: 'rank', label: '#', html: (r) => (r.rank ? rankBadge(r.rank) : `<span class="irm">${esc(r.irm ?? '')}</span>`), asc: true },
-      { key: 'a', label: 'Åkare', html: (r) => who(r.a), val: (r) => nameOf(r.a) },
+      { key: 'a', label: 'Åkare', html: (r) => whoPic(r.a), val: (r) => nameOf(r.a) },
       { key: 'total', label: 'Tid', r: true, html: (r) => time(r.rank === 1 ? fmtTime(r.total) : r.rank ? fmtBehind(r.behind) : ''), asc: true },
       { key: 'misses', label: 'Skytte', html: (r) => shotsHtml(r.misses, race.stages), val: (r) => r.missTot, asc: true },
       ...(analysis ? [
@@ -522,12 +533,17 @@ function viewAthlete(id) {
   const s = aggregate(state.season, races).get(id);
   const rank = standings(state.season, a.gender ?? state.gender).find((x) => x.id === id)?._rank;
   app.append(header(esc(nameOf(id)), `<span class="nat">${esc(a.nat)}</span> &nbsp;<a href="${href('jamfor', id)}">Jämför med annan åkare</a>`, a.gender === 'M' ? 'Herrar' : 'Damer'));
+  const ph = photoOf(id);
+  const head = app.lastChild;
+  head.classList.add('profile-head');
+  head.insertAdjacentHTML('afterbegin', `<div class="profile-pic">${ph ? `<img src="${esc(ph.src)}" alt="" width="112" height="112" onerror="this.classList.add('broken')">` : avatar(id, 112)}</div>`);
+  if (ph) head.insertAdjacentHTML('beforeend', `<p class="credit">Foto: <a href="${esc(ph.page)}" target="_blank" rel="noopener">${esc(ph.artist)}</a> · ${esc(ph.license)} · Wikimedia Commons</p>`);
   const favBtn = el(`<button type="button" class="fav-btn${isFav(id) ? ' on' : ''}" aria-pressed="${isFav(id)}">${isFav(id) ? '★ Favorit' : '☆ Lägg till som favorit'}</button>`);
   favBtn.onclick = () => toggleFav(id);
   app.lastChild.append(favBtn);
   if (!s) {
     const rel = (state.season.relays ?? []).filter((r) => r.status === 'done' && r.results.some((x) => x.team.some((t) => t.a === id)));
-    app.append(card(rel.length ? 'Stafetter' : 'Inga starter', rel.length ? `<div class="race-list" style="display:grid;gap:8px">${rel.map((r) => { const res = r.results.find((x) => x.team.some((t) => t.a === id)); return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtDate(r.date, true)}</span><span class="what">${esc(r.location)} · ${RELAY_NAME[r.category]}</span><span class="win">${res.rank ? `${res.rank}:a` : esc(res.irm ?? '')}</span></a>`; }).join('')}</div>` : '<p class="muted" style="margin:0">Inga avklarade lopp den här säsongen.</p>'));
+    app.append(card(rel.length ? 'Stafetter' : 'Inga starter', rel.length ? `<div class="race-list" style="display:grid;gap:8px">${rel.map((r) => { const res = r.results.find((x) => x.team.some((t) => t.a === id)); return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtWhen(r)}</span><span class="what">${esc(r.location)} · ${RELAY_NAME[r.category]}</span><span class="win">${res.rank ? `${res.rank}:a` : esc(res.irm ?? '')}</span></a>`; }).join('')}</div>` : '<p class="muted" style="margin:0">Inga avklarade lopp den här säsongen.</p>'));
     return;
   }
   const out = el('<div class="stack"></div>');
@@ -722,7 +738,7 @@ function viewChamp(id) {
   const list = all.map((r) => {
     const w = r.results.find((x) => x.rank === 1);
     const title = r.kind === 'relay' ? RELAY_NAME[r.category] : `${raceTitle(r)} ${r.gender === 'M' ? 'herrar' : 'damer'}`;
-    return `<a class="race-item" href="${href(r.kind === 'relay' ? 'stafett' : 'tavling', r.id)}"><span class="when">${fmtDate(r.date, true)}</span><span class="what">${esc(title)}</span>
+    return `<a class="race-item" href="${href(r.kind === 'relay' ? 'stafett' : 'tavling', r.id)}"><span class="when">${fmtWhen(r)}</span><span class="what">${esc(title)}</span>
       ${w ? `<span class="win"><span class="dot-gold"></span>${esc(w.nat ?? nameOf(w.a))}</span>` : '<span class="badge">Kommande</span>'}</a>`;
   }).join('');
   out.append(card('Program', `<div class="race-list" style="display:grid;gap:8px">${list}</div>`));
@@ -733,7 +749,7 @@ function viewChamp(id) {
 
 const fmtOdds = (p) => { const o = toOdds(p); return o == null ? '–' : o >= 100 ? Math.round(o).toString() : o.toFixed(2).replace('.', ','); };
 const pct0 = (p) => (p >= 0.995 ? '>99 %' : p < 0.005 ? '<1 %' : `${Math.round(p * 100)} %`);
-const clock = (iso) => (iso ? new Date(`${iso}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+const clock = (iso) => (iso ? new Date(`${iso}Z`).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
 const forecastCache = new Map();
 function raceForecast(race) {
   const key = `${race.id}|${state.season.updated}|${race.startList?.length ?? 0}|${state.prior?.size ?? 0}`;
@@ -753,7 +769,7 @@ function viewPreview(race) {
   const hasList = !!race.startList?.length;
   const first = race.startList?.find((x) => x.order === 1);
   out.append(tiles([
-    ['Start', race.start ? new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : '–', fmtDate(race.date, true)],
+    ['Start', race.start ? new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' }) : '–', fmtDate(race.date, true)],
     ['Startande', hasList ? race.startList.length : '–', hasList ? 'enligt startlistan' : 'startlistan kommer dagen före'],
     ...(race.discipline === 'PU' && first ? [['Startar först', esc(nameOf(first.a)), 'ledare efter sprinten']] : []),
     ['Favorit', fc[0] ? esc(nameOf(fc[0].a)) : '–', fc[0] ? `${pct0(fc[0].win)} vinstchans · odds ${fmtOdds(fc[0].win)}` : ''],
@@ -762,7 +778,7 @@ function viewPreview(race) {
     rows: fc.slice(0, 10), sortKey: 'win', stick: true,
     cols: [
       { key: 'bib', label: 'Nr', r: true, html: (r) => r.bib ?? '' },
-      { key: 'a', label: 'Åkare', html: (r) => who(r.a), sort: false },
+      { key: 'a', label: 'Åkare', html: (r) => whoPic(r.a), sort: false },
       { key: 'win', label: 'Vinst', r: true, html: (r) => `${time(pct0(r.win))} <span class="muted">${fmtOdds(r.win)}</span>` },
       { key: 'podium', label: 'Pall', r: true, html: (r) => `${pct0(r.podium)} <span class="muted">${fmtOdds(r.podium)}</span>` },
       { key: 'top10', label: 'Topp 10', r: true, html: (r) => pct0(r.top10) },
@@ -803,7 +819,7 @@ const myRelays = () => (state.season.relays ?? []).filter((r) => r.category === 
 const relayItem = (r, withLoc = true) => {
   const w = r.results.find((x) => x.rank === 1);
   const s = r.results.find((x) => x.nat === 'SWE');
-  return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtDate(r.date, true)}</span>
+  return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtWhen(r)}</span>
     <span class="what">${withLoc ? `${esc(r.location)} · ` : ''}${relayTitle(r)}${s?.rank ? ` <span class="muted" style="font-weight:400">· SWE ${s.rank}:a</span>` : ''}</span>
     ${w ? `<span class="win"><span class="dot-gold"></span>${esc(w.nat)}</span>` : r.status === 'live' ? '<span class="badge live">Pågår</span>' : '<span class="badge">Kommande</span>'}</a>`;
 };
@@ -987,7 +1003,7 @@ function updateLiveBanner() {
   let el2 = document.getElementById('live-banner');
   if (!live.length) { el2?.remove(); return; }
   if (!el2) { el2 = document.createElement('div'); el2.id = 'live-banner'; el2.className = 'wrap'; document.getElementById('banner').before(el2); }
-  const t = live[0].liveUpdated ? new Date(live[0].liveUpdated).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : '';
+  const t = live[0].liveUpdated ? new Date(live[0].liveUpdated).toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' }) : '';
   el2.innerHTML = `<div class="banner live-banner"><span class="live-dot"></span><b>Live</b> ${live.map((r) => `<a href="${href(r.category ? 'stafett' : 'tavling', r.id)}">${esc(r.location)} · ${r.category ? RELAY_NAME[r.category] : `${esc(raceTitle(r))} ${r.gender === 'M' ? 'herrar' : 'damer'}`}</a>`).join(', ')} <span class="muted">· uppdateras varje minut · senast ${t}</span></div>`;
 }
 
@@ -1098,6 +1114,11 @@ async function init() {
   }
   setupSeasonSelect();
   loadPrior();
+  fetch(`data/photos.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d?.photos) return;
+    state.photos = d.photos;
+    if (!document.activeElement?.matches('input, select')) render(false);
+  }).catch(() => {});
   const s = state.season;
   if (s.source === 'demo') {
     document.getElementById('banner').innerHTML = '<div class="banner"><b>Demoläge.</b> Åkare och resultat är påhittade. Riktig världscupsdata från IBU visas så fort API-nyckeln är inlagd.</div>';
@@ -1105,7 +1126,7 @@ async function init() {
     document.getElementById('banner').innerHTML = `<div class="banner"><b>Källa: Wikipedia.</b> ${(s.coverage?.notes ?? []).map(esc).join(' ')} Åk- och vallentider kommer när IBU-datan är inkopplad.</div>`;
   }
   const SRC = { ibu: 'IBU (bw.biathlonresults.com)', wikipedia: 'de.wikipedia.org (CC BY-SA)', demo: 'demodata' };
-  document.getElementById('foot').innerHTML = `Data: ${SRC[s.source] ?? s.source} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}`;
+  document.getElementById('foot').innerHTML = `Åkarbilder: Wikimedia Commons (fotograf och licens anges på varje profil) · Data: ${SRC[s.source] ?? s.source} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm', dateStyle: 'medium', timeStyle: 'short' })}`;
   window.addEventListener('hashchange', () => render());
   startLive(state, () => {
     prepare(state.season);
