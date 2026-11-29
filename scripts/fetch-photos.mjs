@@ -17,9 +17,12 @@ const UA = 'SkidskytteStats/1.0 (biathlon statistics site)';
 const OUT = 'data/photos.json';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Höj VERSION när sökningen förbättras, så görs en ny fullständig sökning direkt.
+const VERSION = 2;
 if (existsSync(OUT) && !process.argv.includes('--force')) {
-  const age = Date.now() - Date.parse(JSON.parse(readFileSync(OUT, 'utf8')).updated ?? 0);
-  if (age < 7 * 864e5) { console.log('Bildlistan är färsk.'); process.exit(0); }
+  const prev = JSON.parse(readFileSync(OUT, 'utf8'));
+  const age = Date.now() - Date.parse(prev.updated ?? 0);
+  if (age < 7 * 864e5 && prev.version === VERSION) { console.log('Bildlistan är färsk.'); process.exit(0); }
 }
 
 // Alla åkare i sajtens data (innevarande + tidigare säsonger), med namn.
@@ -125,5 +128,5 @@ for (const [id, file] of fileOf) {
   const i = info.get(file);
   if (i?.src) photos[id] = i;
 }
-await writeSeason(OUT, { updated: new Date().toISOString(), source: 'Wikimedia Commons', photos });
+await writeSeason(OUT, { updated: new Date().toISOString(), version: VERSION, source: 'Wikimedia Commons', photos });
 console.log(`Sparade ${Object.keys(photos).length} bilder.`);
