@@ -4,6 +4,7 @@ import { forecast, raceEntries, toOdds } from './model.js';
 import { CUP_DISCS, oddsHistory, simulateWorldCup } from './analysis.js';
 import { A, G, app, card, done, fmtWhen, grid, header, href, later, nameOf, raceTitle, segmented, state, sw, tiles, time, who, whoPic } from './core.js';
 import { render } from './app.js';
+import { weatherCard } from './views3.js';
 
 // ---------- Mästerskap (VM/OS) ----------
 
@@ -238,6 +239,8 @@ function viewPreview(race) {
     ...(race.discipline === 'PU' && first ? [['Startar först', esc(nameOf(first.a)), 'ledare efter sprinten']] : []),
     ['Favorit', fc[0] ? esc(nameOf(fc[0].a)) : '–', fc[0] ? `${pct0(fc[0].win)} vinstchans · odds ${fmtOdds(fc[0].win)}` : ''],
   ]));
+  const wx = weatherCard(race);
+  if (wx) out.append(wx);
   out.append(card('Favoriter', table({
     rows: fc.slice(0, 10), sortKey: 'win', stick: true,
     cols: [

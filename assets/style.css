@@ -408,3 +408,11 @@ code { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; background
 @media (max-width: 399px) { .brand { display: flex; } .brand > span:last-child { display: none; } }
 .btn-row { align-items: center; margin-bottom: 14px; }
 .btn-row .fav-btn { margin: 0; }
+
+/* Väder och arenor */
+.wx-line { margin: 0; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.bars { display: grid; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: 7.5em 1fr auto auto; gap: 10px; align-items: center; font-size: 14px; }
+.bar-row .bar { height: 10px; background: var(--line, rgba(127,127,127,.2)); border-radius: 5px; overflow: hidden; }
+.bar-row .bar i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+.bar-row .muted { font-size: 12px; min-width: 4.5em; text-align: right; }

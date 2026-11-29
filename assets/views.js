@@ -4,6 +4,7 @@ import { eloRanking, forecastTrack, lastStanding, simulateWorldCup } from './ana
 import { A, F, G, SERIES, allSeasons, app, avatar, card, discAndMinFilters, discOptions, done, fieldPrev, fmtWhen, grid, hasAnalysis, header, href, isFav, later, minRacesDefault, nameOf, noAnalysisCard, photoOf, prevNote, raceLink, raceTitle, segmented, state, sw, tiles, time, toggleFav, who, whoPic, wp, wpNat } from './core.js';
 import { fmtOdds, myRelays, newsList, pct0, raceForecast, relayItem, teamNames, viewPreview } from './views2.js';
 import { careerCard, go, render, setGender, shareButton } from './app.js';
+import { arenaCard, weatherCard } from './views3.js';
 
 // ---------- Vyer ----------
 
@@ -234,6 +235,8 @@ function viewRace(id) {
   const res = race.results;
   const out = el('<div class="stack"></div>');
   out.append(shareButton(`${race.location} · ${raceTitle(race)} ${race.gender === 'M' ? 'herrar' : 'damer'}`));
+  const wx = weatherCard(race);
+  if (wx) out.append(wx);
   const podium = res.filter((r) => r.rank && r.rank <= 3).sort((a, b) => a.rank - b.rank);
   if (podium.length) {
     const C = ['var(--gold)', 'var(--silver)', 'var(--bronze)'], L = race.live ? ['Leder', '2:a', '3:a'] : ['Guld', 'Silver', 'Brons'];
@@ -556,7 +559,7 @@ function viewAthlete(id) {
   }
   const myNews = (state.news?.items ?? []).filter((n) => n.athletes.includes(id));
   if (myNews.length) out.append(card(`Nyheter om ${esc(nameOf(id))}`, newsList(myNews.slice(0, 8))));
-  if (state.seasons?.length > 1) out.append(careerCard(id));
+  if (state.seasons?.length > 1) { out.append(careerCard(id)); out.append(arenaCard(id)); }
   out.append(card('Lopp för lopp', table({
     rows: s.timeline.slice().reverse(), sortKey: 'date', stick: true,
     cols: [

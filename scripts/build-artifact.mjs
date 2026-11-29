@@ -14,7 +14,7 @@ const html = readFileSync('index.html', 'utf8');
 const shell = html.match(/<!--SHELL-->([\s\S]*?)<!--\/SHELL-->/)[1];
 const css = readFileSync('assets/style.css', 'utf8');
 // Slå ihop modulerna: ta bort import-rader och export-nyckelord.
-const js = ['assets/ui.js', 'assets/stats.js', 'assets/live.js', 'assets/model.js', 'assets/analysis.js', 'assets/core.js', 'assets/views.js', 'assets/views2.js', 'assets/app.js']
+const js = ['assets/ui.js', 'assets/stats.js', 'assets/live.js', 'assets/model.js', 'assets/analysis.js', 'assets/core.js', 'assets/views3.js', 'assets/views.js', 'assets/views2.js', 'assets/app.js']
   .map((f) => readFileSync(f, 'utf8')
     .replace(/^import .*$/gm, '')
     .replace(/^export \{[^}]*\};?$/gm, '')
@@ -35,7 +35,7 @@ ${js}
 writeFileSync(join(out, 'index.html'), page);
 copyFileSync('data/season.json', join(out, 'data', 'season.json'));
 // Säsongslistan och tidigare säsonger (om de finns).
-if (existsSync('data/news.json')) copyFileSync('data/news.json', join(out, 'data', 'news.json'));
+for (const f of ['news.json', 'weather.json']) if (existsSync(`data/${f}`)) copyFileSync(`data/${f}`, join(out, 'data', f));
 if (existsSync('data/seasons.json')) copyFileSync('data/seasons.json', join(out, 'data', 'seasons.json'));
 if (existsSync('data/races')) {
   mkdirSync(join(out, 'data', 'races'), { recursive: true });

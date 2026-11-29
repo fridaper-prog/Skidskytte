@@ -50,6 +50,8 @@ jobs:
 
       - name: Nyheter (rubriker från RSS)
         run: node scripts/fetch-news.mjs || echo "Kunde inte hämta nyheter."
+      - name: Väder vid loppen
+        run: node scripts/fetch-weather.mjs || echo "Kunde inte hämta väder."
 
       - name: Kontrollera datan
         run: node scripts/validate-data.mjs

@@ -4,15 +4,16 @@ import { allRaces, startLive } from './live.js';
 import { A, app, avatar, card, fmtWhen, href, nameOf, raceTitle, state, store, sw } from './core.js';
 import { viewAthlete, viewAthletes, viewCalendar, viewCompare, viewCourse, viewNations, viewOverview, viewRace, viewRange, viewShooting, viewStandings } from './views.js';
 import { forecastCache, viewApp, viewChamp, viewNews, viewOdds, viewRelays } from './views2.js';
+import { viewArena, viewArenas } from './views3.js';
 
 // ---------- Router: #vy eller #vy-argument ----------
 
 const views = {
   oversikt: viewOverview, stallning: viewStandings, tavlingar: viewCalendar, tavling: viewRace,
   skytte: viewShooting, spar: viewCourse, vallen: viewRange, akare: (id) => (id ? viewAthlete(id) : viewAthletes()),
-  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp, nyheter: viewNews, notiser: viewApp, odds: viewOdds,
+  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp, nyheter: viewNews, notiser: viewApp, odds: viewOdds, arenor: viewArenas, arena: viewArena,
 };
-const tabOf = { tavling: 'tavlingar' };
+const tabOf = { arena: 'arenor', tavling: 'tavlingar' };
 
 function parseHash() {
   // Äldre länkar av typen #/akare/ID stöds fortfarande.
@@ -206,7 +207,7 @@ function careerCard(id) {
 }
 
 // Visas i sidfoten så att man kan se vilken version telefonen kör.
-const APP_VERSION = '29 nov 13.10';
+const APP_VERSION = '29 nov 14.00';
 
 async function init() {
   document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => setGender(b.dataset.gender)));
@@ -252,6 +253,11 @@ async function init() {
   fetch(`data/news.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d?.items) return;
     state.news = d;
+    if (!document.activeElement?.matches('input, select')) render(false);
+  }).catch(() => {});
+  fetch(`data/weather.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d) return;
+    state.weather = d;
     if (!document.activeElement?.matches('input, select')) render(false);
   }).catch(() => {});
   fetch(`data/photos.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
