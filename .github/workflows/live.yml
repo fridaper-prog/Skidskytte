@@ -9,6 +9,7 @@ on:
 permissions:
   contents: write   # pusha live.json till grenen "live"
   actions: write    # starta full uppdatering när ett lopp är klart
+  issues: write     # larm vid fel
 
 concurrency:
   group: live
@@ -28,3 +29,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LIVE_MINUTES: 55
         run: node scripts/live.mjs
+      - name: Larma vid fel
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const open = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'larm' });
+            if (open.data.length) return;
+            await github.rest.issues.create({ owner, repo, labels: ['larm'],
+              title: 'Livehämtningen misslyckades',
+              body: `Körningen ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId} misslyckades. Liveresultaten uppdateras inte förrän felet är rättat.` });
