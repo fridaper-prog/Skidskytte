@@ -52,7 +52,9 @@ jobs:
         run: node scripts/fetch-news.mjs || echo "Kunde inte hämta nyheter."
 
       - name: Åkarbilder från Wikimedia Commons (förnyas en gång i veckan)
-        run: node scripts/fetch-photos.mjs || echo "Kunde inte uppdatera bilderna."
+        run: |
+          node scripts/fetch-photos.mjs || echo "Kunde inte uppdatera bilderna."
+          node scripts/download-photos.mjs || echo "Kunde inte ladda ner alla bilder."
 
       - name: Kontrollera datan
         run: node scripts/validate-data.mjs

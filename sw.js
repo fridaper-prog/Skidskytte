@@ -1,7 +1,7 @@
 // Service worker: gör sajten installerbar och användbar utan uppkoppling.
 // Allt från den egna sajten hämtas från nätet i första hand (så att nya
 // resultat alltid syns) och från cachen om nätet inte svarar.
-const CACHE = 'skidskytte-v5';
+const CACHE = 'skidskytte-v6';
 const SHELL = ['./', 'index.html', 'assets/style.css', 'assets/app.js', 'assets/ui.js', 'assets/stats.js', 'assets/live.js', 'assets/model.js', 'assets/analysis.js', 'assets/core.js', 'assets/views.js', 'assets/views2.js', 'manifest.webmanifest', 'assets/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -15,7 +15,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   const key = url.origin + url.pathname; // ignorera ?t= så att cachen återanvänds offline
   // Avslutade säsonger, avgjorda lopp och ikoner ändras inte: ta dem från cachen direkt.
-  if (/\/data\/(seasons\/\d{4}|races\/)|\/assets\/icons\//.test(url.pathname)) {
+  if (/\/data\/(seasons\/\d{4}|races\/|photos\/)|\/assets\/icons\//.test(url.pathname)) {
     e.respondWith(caches.match(key).then((hit) => hit ?? fetch(e.request).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
       return res;
