@@ -66,7 +66,8 @@ for (let i = 0; i < titles.length; i += 50) {
     const m = ii.extmetadata ?? {};
     const title = (norm.get(p.title) ?? p.title).replace(/^File:/, '');
     info.set(title, {
-      src: ii.thumburl?.split('?')[0], page: ii.descriptionurl,
+      // Wikimedias vanliga bildserver (thumb.wikimedia.org har samma sökvägar).
+      src: ii.thumburl?.split('?')[0].replace('https://thumb.wikimedia.org/', 'https://upload.wikimedia.org/'), page: ii.descriptionurl,
       artist: strip(m.Artist?.value).slice(0, 120) || 'okänd fotograf',
       license: strip(m.LicenseShortName?.value) || 'se Commons',
     });
