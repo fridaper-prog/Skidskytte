@@ -135,7 +135,17 @@ function viewOverview() {
       { key: 'courseWins', label: 'Bästa åktid', r: true },
     ],
   }), '<a href="#spar">Mer om spåret</a>');
-  blocks.push(grid(shoot, hasAnalysis() ? ski : null));
+  const lastRelay = myRelays().filter((r) => r.status === 'done').sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))[0];
+  const relayCard = lastRelay && card(`Senaste stafett · ${esc(lastRelay.location)}`, table({
+    rows: lastRelay.results.filter((r) => r.rank), limit: 5, sortKey: 'rank', asc: true,
+    cols: [
+      { key: 'rank', label: '#', html: (r) => rankBadge(r.rank), asc: true },
+      { key: 'nat', label: 'Lag', html: (r) => `<b>${esc(r.nat)}</b><span class="team">${teamNames(r)}</span>`, sort: false },
+      ...(lastRelay.results.some((r) => r.total != null) ? [{ key: 'total', label: 'Tid', r: true, html: (r) => time(r.rank === 1 ? fmtTime(r.total) : fmtBehind(r.behind)), sort: false }] : []),
+    ],
+  }), `${RELAY_NAME[lastRelay.category]} · <a href="${href('stafett', lastRelay.id)}">Hela stafetten</a>`);
+  blocks.push(grid(shoot, hasAnalysis() ? ski : relayCard || null));
+  if (hasAnalysis() && relayCard) blocks.push(relayCard);
   if (next) {
     blocks.push(card('Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtDate(next.date, true)}${next.start ? ` · ${next.start.slice(11, 16)}` : ''}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span><span class="badge next">Kommande</span></a>`, '<a href="#tavlingar">Hela kalendern</a>'));
   }
@@ -185,18 +195,19 @@ function viewStandings() {
 }
 
 function viewCalendar() {
-  const races = racesFor(state.season, state.gender).sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
-  app.append(header('Tävlingar', 'Säsongens individuella världscuplopp.', G()));
-  const nextId = races.find((r) => !r.done)?.id;
+  const races = [...racesFor(state.season, state.gender), ...myRelays().map((r) => ({ ...r, relay: true }))]
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
+  app.append(header('Tävlingar', 'Säsongens världscuplopp, stafetter inräknade.', G()));
+  const nextId = races.find((r) => (r.relay ? r.status !== 'done' : !r.done))?.id;
   const byEvent = new Map();
   for (const r of races) { if (!byEvent.has(r.eventId)) byEvent.set(r.eventId, []); byEvent.get(r.eventId).push(r); }
   const out = el('<div class="stack" style="gap:24px"></div>');
   for (const list of byEvent.values()) {
     const ev = el(`<section class="event"><div class="event-head"><h2>${esc(list[0].location)}</h2><span class="nat">${esc(list[0].nat ?? '')}</span><span class="muted">${fmtDate(list[0].date)}–${fmtDate(list.at(-1).date)}</span></div></section>`);
-    ev.insertAdjacentHTML('beforeend', list.map((r) => `<a class="race-item" href="${href('tavling', r.id)}">
+    ev.insertAdjacentHTML('beforeend', list.map((r) => (r.relay ? relayItem(r, false) : `<a class="race-item" href="${href('tavling', r.id)}">
       <span class="when">${fmtDate(r.date, true)}</span><span class="what">${esc(raceTitle(r))}</span>
       ${r.done && r.winner ? `<span class="win"><span class="dot-gold"></span>${esc(nameOf(r.winner.a))}</span>` : r.status === 'live' ? '<span class="badge live">Pågår</span>' : `<span class="badge${r.id === nextId ? ' next' : ''}">${r.id === nextId ? 'Nästa' : 'Kommande'}</span>`}
-    </a>`).join(''));
+    </a>`)).join(''));
     out.append(ev);
   }
   if (!races.length) out.append(el('<p class="muted">Inga lopp i kalendern ännu.</p>'));
@@ -549,6 +560,15 @@ function viewNations() {
 
 // ---------- Stafett ----------
 
+const myRelays = () => (state.season.relays ?? []).filter((r) => r.category === state.gender || r.category === 'MX' || r.category === 'SMX');
+const relayItem = (r, withLoc = true) => {
+  const w = r.results.find((x) => x.rank === 1);
+  const s = r.results.find((x) => x.nat === 'SWE');
+  return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtDate(r.date, true)}</span>
+    <span class="what">${withLoc ? `${esc(r.location)} · ` : ''}${relayTitle(r)}${s?.rank ? ` <span class="muted" style="font-weight:400">· SWE ${s.rank}:a</span>` : ''}</span>
+    ${w ? `<span class="win"><span class="dot-gold"></span>${esc(w.nat)}</span>` : r.status === 'live' ? '<span class="badge live">Pågår</span>' : '<span class="badge">Kommande</span>'}</a>`;
+};
+
 const natCell = (nat) => `<span class="nat" style="font-size:12px;padding:1px 6px">${esc(nat)}</span>`;
 const teamNames = (res) => res.team.map((t) => `<a href="${href('akare', t.a)}">${esc(nameOf(t.a))}</a>`).join(' · ');
 const relayTitle = (r) => `${RELAY_NAME[r.category]}${r.km ? ` ${esc(r.km)}` : ''}`;
@@ -556,12 +576,16 @@ const fmtPer = (x) => (x == null ? '–' : x.toFixed(2).replace('.', ','));
 
 function viewRelays(id) {
   if (id) return viewRelay(id);
-  const f = (state.f.stafett ??= { g: state.gender === 'M' ? 'M' : 'W' });
+  // Öppna på den klass som senast hade stafett.
+  const newest = (state.season.relays ?? []).filter((r) => r.status === 'done').sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))[0];
+  const f = (state.f.stafett ??= { g: newest ? RELAY_GROUP[newest.category] : state.gender });
   const group = f.g;
   const all = relaysFor(state.season, group);
   const fin = all.filter((r) => r.status === 'done');
   app.append(header('Stafett', 'Stafettcupen, lagens resultat och skyttet sträcka för sträcka.', 'Stafetter'));
   const out = el('<div class="stack"></div>');
+  const latest = (state.season.relays ?? []).filter((r) => r.status === 'done').sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date)).slice(0, 4);
+  if (latest.length) out.append(card('Senaste stafetterna', `<div class="race-list" style="display:grid;gap:8px">${latest.map(relayItem).join('')}</div>`, 'Alla klasser'));
   const fl = el('<div class="filters"></div>');
   fl.append(segmented([['W', 'Damer'], ['M', 'Herrar'], ['MX', 'Mixed']], group, (v) => { f.g = v; render(false); }));
   out.append(fl);
@@ -589,13 +613,7 @@ function viewRelays(id) {
     ],
   }), 'Poäng enligt världscupskalan. Extra = extraskott per skjutning'));
   const list = el('<div class="race-list" style="display:grid;gap:8px"></div>');
-  list.innerHTML = all.map((r) => {
-    const w = r.results.find((x) => x.rank === 1);
-    const s = r.results.find((x) => x.nat === 'SWE');
-    return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtDate(r.date, true)}</span>
-      <span class="what">${esc(r.location)} · ${relayTitle(r)}${s?.rank ? ` <span class="muted" style="font-weight:400">· SWE ${s.rank}:a</span>` : ''}</span>
-      ${w ? `<span class="win"><span class="dot-gold"></span>${esc(w.nat)}</span>` : '<span class="badge">Kommande</span>'}</a>`;
-  }).join('') || '<p class="muted">Inga stafetter i kalendern.</p>';
+  list.innerHTML = all.map(relayItem).join('') || '<p class="muted">Inga stafetter i kalendern.</p>';
   out.append(card('Lopp', list));
   const ath = relayAthletes(state.season, group).filter((a) => a.stages);
   if (ath.length) {

@@ -144,7 +144,7 @@ function parseEventArticle(text, eventRaces, athletes) {
     const g = section(disc, new RegExp(`^(====)\\s*${race.gender === 'M' ? 'Männer' : 'Frauen'}\\s*====\\s*$`, 'm'));
     if (!g) continue;
     const start = g.match(/Start:[^,]*,\s*(\d{1,2}\.\s*\S+\s+\d{4}),\s*(\d{1,2}):(\d{2})/);
-    if (start) race.start = `${parseDate(start[1])}T${start[2].padStart(2, '0')}:${start[3]}`;
+    if (start) race.start = `${race.date}T${start[2].padStart(2, '0')}:${start[3]}`;
     const table = g.slice(g.indexOf('{|'), g.indexOf('\n|}'));
     let winnerTime = null;
     for (const r of rowsOf(table)) {
@@ -223,7 +223,8 @@ function parseRelayArticle(text, relays, athletes) {
         : section(section(text, /^(===)\s*Staffel\s*===\s*$/m), new RegExp(`^(====)\\s*${relay.category === 'M' ? 'Männer' : 'Frauen'}\\s*====\\s*$`, 'm'));
     if (!sub) continue;
     const start = sub.match(/Start:[^,]*,\s*(\d{1,2}\.\s*\S+\s+\d{4}),\s*(\d{1,2}):(\d{2})/);
-    if (start) relay.start = `${parseDate(start[1])}T${start[2].padStart(2, '0')}:${start[3]}`;
+    // Klockslaget från artikeln, datumet från kalendern (artiklarna har ibland fel datum).
+    if (start) relay.start = `${relay.date}T${start[2].padStart(2, '0')}:${start[3]}`;
     const table = sub.slice(sub.indexOf('{|'), sub.indexOf('\n|}'));
     let winner = null;
     relay.results = [];
