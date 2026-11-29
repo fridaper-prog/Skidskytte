@@ -6,7 +6,7 @@
 // utgångsläge. I jaktstarten vägs startpositionen in kraftigt.
 // Detta är sajtens egen bedömning, inte spelbolagens odds.
 
-const NEUTRAL = Math.log(45); // en åkare utan meriter antas sluta runt plats 45
+const NEUTRAL = Math.log(60); // en åkare utan meriter antas sluta runt plats 60 (bakåttest, scripts/eval-model.mjs)
 const PRIOR_WEIGHT = 2; // motsvarar två lopp
 export const K = 2.1; // hur mycket styrkan slår igenom (högre = säkrare favoriter)
 
@@ -18,7 +18,7 @@ export function ratings(season, gender, { before, prior = new Map() } = {}) {
   races.forEach((race, i) => {
     const w = 0.6 + 0.4 * ((i + 1) / races.length); // nyare lopp väger mer
     for (const r of race.results) {
-      const v = r.rank ? Math.log(r.rank + 1) : Math.log(90); // DNF/DNS räknas som svagt
+      const v = r.rank ? Math.log(r.rank + 1) : Math.log(160); // DNF/DNS räknas som svagt
       const a = acc.get(r.a) ?? { sum: 0, w: 0, n: 0 };
       a.sum += v * w; a.w += w; a.n++;
       acc.set(r.a, a);

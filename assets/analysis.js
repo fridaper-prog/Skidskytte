@@ -161,7 +161,7 @@ export function forecastTrack(season, gender, prior) {
     const top3 = race.results.filter((x) => x.rank && x.rank <= 3).map((x) => x.a);
     out.push({
       race, favorite: fc[0]?.a, favWon: fc[0]?.a === winner, winner, winnerProb: wi >= 0 ? fc[wi].win : 0, winnerModelRank: wi + 1,
-      podiumHits: fc.slice(0, 3).filter((f) => top3.includes(f.a)).length,
+      podiumHits: fc.slice(0, 3).filter((f) => top3.includes(f.a)).length, top3: fc.slice(0, 3).map((f) => f.a),
     });
   }
   return out;
