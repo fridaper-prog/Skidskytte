@@ -296,9 +296,11 @@ tr:has(.name.fav) td { background: color-mix(in srgb, var(--bib) 10%, var(--surf
 @media (max-width: 420px) { .swe-label { display: none; } .brand { font-size: 17px; } }
 .filter-note { margin-top: 12px; font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
 .season-select { background: var(--ink-2); color: var(--on-ink); border: 1px solid var(--ink-2); border-radius: 999px; font: 600 13px var(--font-body); padding: 6px 10px; min-height: 34px; }
-@media (max-width: 420px) { .season-select { max-width: 78px; padding: 6px; } }
+@media (max-width: 420px) { .season-select { padding: 6px 8px; } }
 [hidden] { display: none !important; }
 .medal { display: inline-block; min-width: 24px; text-align: center; border-radius: 999px; font: 700 13px var(--font-num); padding: 1px 6px; }
 .medal.g { background: color-mix(in srgb, var(--gold) 22%, var(--surface)); }
 .medal.s { background: color-mix(in srgb, var(--silver) 22%, var(--surface)); }
 .medal.b { background: color-mix(in srgb, var(--bronze) 22%, var(--surface)); }
+.prev { color: var(--text-2); font-weight: 400; font-size: .88em; white-space: nowrap; }
+@media (max-width: 440px) { .brand > span:last-child { display: none; } .top-tools { gap: 6px; } }

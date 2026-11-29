@@ -75,6 +75,39 @@ function discAndMinFilters(view) {
   return box;
 }
 
+// ---------- Jämförelse med föregående säsong ----------
+// Värdet från föregående säsong visas inom parentes: "87,5 % (84,1 %)".
+const prevCache = new Map();
+function prevAgg(gender, disc) {
+  const ps = state.prevSeason;
+  if (!ps) return null;
+  const k = `${ps.seasonId}|${gender}|${disc || ''}`;
+  if (!prevCache.has(k)) prevCache.set(k, aggregate(ps, racesFor(ps, gender, disc || undefined)));
+  return prevCache.get(k);
+}
+function wp(id, key, fmt, disc) {
+  const v = prevAgg(state.gender, disc)?.get(id)?.[key];
+  return v == null ? '' : ` <span class="prev" title="${esc(state.prevSeason.season)}">(${fmt(v)})</span>`;
+}
+function wpNat(nat) {
+  const ps = state.prevSeason;
+  if (!ps) return '';
+  const k = `nat|${ps.seasonId}|${state.gender}`;
+  if (!prevCache.has(k)) prevCache.set(k, new Map(nations(ps, state.gender).map((n) => [n.nat, n])));
+  const v = prevCache.get(k).get(nat)?.hitPct;
+  return v == null ? '' : ` <span class="prev">(${fmtPct(v)})</span>`;
+}
+function fieldPrev(kind, disc) {
+  const m = prevAgg(state.gender, disc);
+  if (!m) return '';
+  let n = 0, h = 0;
+  for (const a of m.values()) {
+    for (const p of kind === 'all' ? ['P', 'S'] : [kind]) { n += a.shots[p].n; h += a.shots[p].h; }
+  }
+  return n ? ` · ${esc(state.prevSeason.season)}: ${fmtPct((h / n) * 100)}` : '';
+}
+const prevNote = () => (state.prevSeason ? `Inom parentes: ${esc(state.prevSeason.season)}` : '');
+
 // ---------- Vyer ----------
 
 function viewOverview() {
@@ -152,8 +185,8 @@ function viewOverview() {
     cols: [
       { key: 'id', label: 'Åkare', html: (r) => who(r.id), sort: false },
       { key: 'hitPct', label: 'Träff', r: true, html: (r) => time(fmtPct(r.hitPct)) },
-      { key: 'pronePct', label: 'L', r: true, html: (r) => fmtPct(r.pronePct, 0) },
-      { key: 'standPct', label: 'S', r: true, html: (r) => fmtPct(r.standPct, 0) },
+      { key: 'pronePct', label: 'L', r: true, html: (r) => fmtPct(r.pronePct, 0) + wp(r.id, 'pronePct', (v) => fmtPct(v, 0)) },
+      { key: 'standPct', label: 'S', r: true, html: (r) => fmtPct(r.standPct, 0) + wp(r.id, 'standPct', (v) => fmtPct(v, 0)) },
     ],
   }), '<a href="#skytte">Mer skytte</a>');
   const ski = card('Snabbast i spåret', table({
@@ -220,7 +253,7 @@ function viewStandings() {
       { key: 'form', label: 'Form', r: true, html: (r) => fmtNum(r.form), asc: true },
       { key: 'top10', label: 'Topp 10', r: true, cls: 'hide-sm' },
       { key: 'starts', label: 'Starter', r: true, cls: 'hide-sm' },
-      { key: 'avgRank', label: 'Snittplac.', r: true, html: (r) => fmtNum(r.avgRank), asc: true, cls: 'hide-sm' },
+      { key: 'avgRank', label: 'Snittplac.', r: true, html: (r) => fmtNum(r.avgRank) + wp(r.id, 'avgRank', fmtNum, disc), asc: true, cls: 'hide-sm' },
     ],
   }), disc ? 'Röda nummerlappen bärs av disciplinledaren' : 'Gula nummerlappen bärs av totalledaren'));
   app.append(out);
@@ -340,9 +373,9 @@ function viewShooting() {
   const pN = sum((a) => a.shots.P.n), sN = sum((a) => a.shots.S.n), pH = sum((a) => a.shots.P.h), sH = sum((a) => a.shots.S.h);
   const out = el('<div class="stack"></div>');
   out.append(discAndMinFilters('skytte'), tiles([
-    ['Fältet totalt', fmtPct(((pH + sH) / (pN + sN || 1)) * 100), `${(pN + sN).toLocaleString('sv')} skott`],
-    ['Liggande', fmtPct((pH / (pN || 1)) * 100), 'fältets snitt'],
-    ['Stående', fmtPct((sH / (sN || 1)) * 100), 'fältets snitt'],
+    ['Fältet totalt', fmtPct(((pH + sH) / (pN + sN || 1)) * 100), `${(pN + sN).toLocaleString('sv')} skott${fieldPrev('all', disc)}`],
+    ['Liggande', fmtPct((pH / (pN || 1)) * 100), `fältets snitt${fieldPrev('P', disc)}`],
+    ['Stående', fmtPct((sH / (sN || 1)) * 100), `fältets snitt${fieldPrev('S', disc)}`],
     ['Längsta nollsvit', streak?.cleanStreak ?? '–', streak ? `serier i rad · ${esc(nameOf(streak.id))}` : ''],
   ]));
   out.append(card('Träffsäkerhet', table({
@@ -350,27 +383,27 @@ function viewShooting() {
     cols: [
       { key: '_rank', label: '#', html: (r) => rankBadge(r._rank), asc: true },
       { key: 'id', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
-      { key: 'hitPct', label: 'Träff', html: (r) => barCell(r.hitPct, 100, fmtPct(r.hitPct)) },
-      { key: 'pronePct', label: 'Ligg', r: true, html: (r) => fmtPct(r.pronePct) },
-      { key: 'standPct', label: 'Stå', r: true, html: (r) => fmtPct(r.standPct) },
-      { key: 'cleanPct', label: 'Nollor', r: true, html: (r) => fmtPct(r.cleanPct, 0) },
+      { key: 'hitPct', label: 'Träff', html: (r) => barCell(r.hitPct, 100, fmtPct(r.hitPct) + wp(r.id, 'hitPct', fmtPct, disc)) },
+      { key: 'pronePct', label: 'Ligg', r: true, html: (r) => fmtPct(r.pronePct) + wp(r.id, 'pronePct', fmtPct, disc) },
+      { key: 'standPct', label: 'Stå', r: true, html: (r) => fmtPct(r.standPct) + wp(r.id, 'standPct', fmtPct, disc) },
+      { key: 'cleanPct', label: 'Nollor', r: true, html: (r) => fmtPct(r.cleanPct, 0) + wp(r.id, 'cleanPct', (v) => fmtPct(v, 0), disc) },
       { key: 'cleanStreak', label: 'Nollsvit', r: true },
       { key: 'cleanRaces', label: 'Fullt', r: true, cls: 'hide-sm' },
       { key: 'shotsTotal', label: 'Skott', r: true, cls: 'hide-sm' },
     ],
-  }), `Minst ${min} lopp · Nollor = andel serier utan bom`));
+  }), [`Minst ${min} lopp · Nollor = andel serier utan bom`, prevNote()].filter(Boolean).join(' · ')));
   out.append(card('Snabbast på mattan', table({
     rows: sw(fast), limit: 15, sortKey: 'avgShoot', asc: true, stick: true,
     cols: [
       { key: '_rank', label: '#', html: (r) => rankBadge(r._rank), asc: true },
       { key: 'id', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
-      { key: 'avgShoot', label: 'Snitt', r: true, html: (r) => time(fmtSec(r.avgShoot)), asc: true },
+      { key: 'avgShoot', label: 'Snitt', r: true, html: (r) => time(fmtSec(r.avgShoot)) + wp(r.id, 'avgShoot', fmtSec, disc), asc: true },
       { key: 'avgProneShoot', label: 'Ligg', r: true, html: (r) => fmtSec(r.avgProneShoot), asc: true },
       { key: 'avgStandShoot', label: 'Stå', r: true, html: (r) => fmtSec(r.avgStandShoot), asc: true },
       { key: 'bestShoot', label: 'Bästa', r: true, html: (r) => fmtSec(r.bestShoot), asc: true, cls: 'hide-sm' },
-      { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) },
+      { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) + wp(r.id, 'hitPct', fmtPct, disc) },
     ],
-  }), 'Tid på skjutmattan per serie'));
+  }), ['Tid på skjutmattan per serie', prevNote()].filter(Boolean).join(' · ')));
   app.append(out);
 }
 
@@ -389,15 +422,15 @@ function viewCourse() {
     cols: [
       { key: '_rank', label: '#', html: (r) => rankBadge(r._rank), asc: true },
       { key: 'id', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
-      { key: 'medCoursePct', label: 'Efter bästa', html: (r) => barCell(r.medCoursePct, maxPct, `+${fmtNum(r.medCoursePct)}%`), asc: true },
-      { key: 'avgCourseRank', label: 'Snittplac.', r: true, html: (r) => fmtNum(r.avgCourseRank), asc: true },
+      { key: 'medCoursePct', label: 'Efter bästa', html: (r) => barCell(r.medCoursePct, maxPct, `+${fmtNum(r.medCoursePct)}%` + wp(r.id, 'medCoursePct', (v) => `+${fmtNum(v)}%`, disc)), asc: true },
+      { key: 'avgCourseRank', label: 'Snittplac.', r: true, html: (r) => fmtNum(r.avgCourseRank) + wp(r.id, 'avgCourseRank', fmtNum, disc), asc: true },
       { key: 'courseWins', label: 'Bäst', r: true },
       { key: 'avgLastLap', label: 'Sista varvet', r: true, html: (r) => fmtNum(r.avgLastLap), asc: true },
       { key: 'lapWins', label: 'Varvsegrar', r: true, cls: 'hide-sm' },
       { key: 'courseTop10', label: 'Topp 10', r: true, cls: 'hide-sm' },
       { key: 'n', label: 'Lopp', r: true, val: (r) => r.courseRanks.length, html: (r) => r.courseRanks.length, cls: 'hide-sm' },
     ],
-  }), 'Median av procent efter loppets bästa åktid · Sista varvet = snittplacering på sista varvet'));
+  }), ['Median av procent efter loppets bästa åktid · Sista varvet = snittplacering på sista varvet', prevNote()].filter(Boolean).join(' · ')));
   const per = races.filter((r) => r.done && r.courseBest).sort((a, b) => b.date.localeCompare(a.date)).map((r) => {
     const second = r.results.find((x) => x.courseRank === 2);
     return { race: r, best: r.courseBest, margin: second ? second.course - r.courseBest.course : null };
@@ -430,13 +463,13 @@ function viewRange() {
     cols: [
       { key: '_rank', label: '#', html: (r) => rankBadge(r._rank), asc: true },
       { key: 'id', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
-      { key: 'avgRange', label: 'Vallen', r: true, html: (r) => time(fmtSec(r.avgRange)), asc: true },
-      { key: 'avgShoot', label: 'Mattan', r: true, html: (r) => fmtSec(r.avgShoot), asc: true },
+      { key: 'avgRange', label: 'Vallen', r: true, html: (r) => time(fmtSec(r.avgRange)) + wp(r.id, 'avgRange', fmtSec, disc), asc: true },
+      { key: 'avgShoot', label: 'Mattan', r: true, html: (r) => fmtSec(r.avgShoot) + wp(r.id, 'avgShoot', fmtSec, disc), asc: true },
       { key: 'in', label: 'In/ut', r: true, val: (r) => (r.avgShoot != null ? r.avgRange - r.avgShoot : null), html: (r) => (r.avgShoot != null ? fmtSec(r.avgRange - r.avgShoot) : '–'), asc: true },
       { key: 'avgRangeRank', label: 'Snittplac.', r: true, html: (r) => fmtNum(r.avgRangeRank), asc: true, cls: 'hide-sm' },
-      { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) },
+      { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) + wp(r.id, 'hitPct', fmtPct, disc) },
     ],
-  }), 'Per serie · In/ut = vallentid minus tid på mattan'));
+  }), ['Per serie · In/ut = vallentid minus tid på mattan', prevNote()].filter(Boolean).join(' · ')));
   const per = races.filter((r) => r.done && r.rangeBest).sort((a, b) => b.date.localeCompare(a.date));
   out.append(card('Bästa vallentid per lopp', table({
     rows: per,
@@ -466,10 +499,10 @@ function viewAthletes() {
         { key: 'id', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
         { key: 'starts', label: 'Starter', r: true },
         { key: 'best', label: 'Bästa', r: true, asc: true },
-        { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) },
+        { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) + wp(r.id, 'hitPct', fmtPct) },
         ...(hasAnalysis() ? [
-          { key: 'medCoursePct', label: 'Åktid', r: true, html: (r) => (r.medCoursePct != null ? `+${fmtNum(r.medCoursePct)}%` : '–'), asc: true },
-          { key: 'avgRange', label: 'Vallen', r: true, html: (r) => fmtSec(r.avgRange), asc: true },
+          { key: 'medCoursePct', label: 'Åktid', r: true, html: (r) => (r.medCoursePct != null ? `+${fmtNum(r.medCoursePct)}%` : '–') + wp(r.id, 'medCoursePct', (v) => `+${fmtNum(v)}%`), asc: true },
+          { key: 'avgRange', label: 'Vallen', r: true, html: (r) => fmtSec(r.avgRange) + wp(r.id, 'avgRange', fmtSec), asc: true },
         ] : []),
       ],
     })));
@@ -501,7 +534,7 @@ function viewAthlete(id) {
   out.append(tiles([
     ['Världscupen', rank ? `${rank}:a` : '–', `${s.pts} poäng`],
     ['Segrar / pallar', `${s.wins} / ${s.podiums}`, `${s.top10} topp 10 · bästa ${s.best ?? '–'}`],
-    ['Träff', fmtPct(s.hitPct), `L ${fmtPct(s.pronePct, 0)} · S ${fmtPct(s.standPct, 0)}`],
+    ['Träff', fmtPct(s.hitPct), `L ${fmtPct(s.pronePct, 0)} · S ${fmtPct(s.standPct, 0)}${wp(id, 'hitPct', fmtPct) ? ` · i fjol${wp(id, 'hitPct', fmtPct)}` : ''}`],
     ...(s.courseRanks.length ? [
       ['Åktid', `+${fmtNum(s.medCoursePct)}%`, `snittplac. ${fmtNum(s.avgCourseRank)} i spåret`],
       ['Vallen', fmtSec(s.avgRange), `mattan ${fmtSec(s.avgShoot)} per serie`],
@@ -639,7 +672,7 @@ function viewNations() {
       { key: 'pts', label: 'VC-poäng', r: true },
       { key: 'wins', label: 'Segrar', r: true },
       { key: 'podiums', label: 'Pallar', r: true },
-      { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) },
+      { key: 'hitPct', label: 'Träff', r: true, html: (r) => fmtPct(r.hitPct) + wpNat(r.nat) },
       { key: 'athletes', label: 'Åkare', r: true, cls: 'hide-sm' },
       { key: 'top', label: 'Bäst', html: (r) => (r.top ? who(r.top.id, false) : '–'), sort: false },
     ],
@@ -980,6 +1013,9 @@ function setupSeasonSelect() {
     const e = state.seasons.find((x) => x.id === sel.value);
     state.season = await fetchSeason(e.file);
     state.isCurrent = !!e.current;
+    // Jämför alltid med säsongen före den som visas.
+    const i = state.seasons.indexOf(e);
+    state.prevSeason = state.seasons[i + 1] ? await fetchSeason(state.seasons[i + 1].file).catch(() => null) : null;
     updateSeasonNote();
     render(false);
   };
@@ -1000,8 +1036,9 @@ async function loadPrior() {
   try {
     const ps = await fetchSeason(prev.file);
     state.prior = new Map(['M', 'W'].flatMap((g) => standings(ps, g).map((x) => [x.id, x._rank])));
+    state.prevSeason = ps;
     forecastCache.clear();
-    if (/^#?(oversikt|tavling-)/.test(location.hash) || !location.hash) render(false);
+    if (!document.activeElement?.matches('input, select')) render(false);
   } catch { /* ingen historik */ }
 }
 
