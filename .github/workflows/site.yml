@@ -40,6 +40,13 @@ jobs:
             node scripts/fetch-wikipedia.mjs
           fi
 
+      - name: Tidigare säsonger (hämtas en gång och sparas)
+        run: |
+          for s in $(node -e "import('./scripts/lib/ibu.mjs').then(({currentSeasonId}) => { const c = currentSeasonId(); const y = Number(c.slice(0, 2)); console.log([1, 2, 3].map((k) => String(y - k).padStart(2, '0') + String(y - k + 1).padStart(2, '0')).join(' ')); })"); do
+            if [ ! -f "data/seasons/$s.json" ]; then node scripts/fetch-ibu.mjs "$s" --out "data/seasons/$s.json" --light || echo "Kunde inte hämta $s"; fi
+          done
+          node scripts/seasons-index.mjs
+
       - name: Spara ny data i repot
         run: |
           if ! git diff --quiet -- data/; then

@@ -3,7 +3,7 @@
 //
 //   node scripts/build-artifact.mjs <utkatalog>
 
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const out = process.argv[2];
@@ -34,4 +34,10 @@ ${js}
 `;
 writeFileSync(join(out, 'index.html'), page);
 copyFileSync('data/season.json', join(out, 'data', 'season.json'));
+// Säsongslistan och tidigare säsonger (om de finns).
+if (existsSync('data/seasons.json')) copyFileSync('data/seasons.json', join(out, 'data', 'seasons.json'));
+if (existsSync('data/seasons')) {
+  mkdirSync(join(out, 'data', 'seasons'), { recursive: true });
+  for (const f of readdirSync('data/seasons')) copyFileSync(join('data/seasons', f), join(out, 'data', 'seasons', f));
+}
 console.log(`Skrev ${join(out, 'index.html')} (${(page.length / 1024).toFixed(0)} kB)`);

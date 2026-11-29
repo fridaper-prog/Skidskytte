@@ -258,7 +258,8 @@ button.link { border: 0; background: none; color: var(--accent); font: 500 14px 
   .podium { gap: 8px; }
   .pod { padding: 10px; }
   .pod .time { font-size: 18px; }
-  .pod .shots, .pod .nat, .pod .team { display: none; }
+  .pod .shots, .pod .nat { display: none; }
+  .pod .team { font-size: 12px; line-height: 1.35; }
   table.stick td:nth-child(2), table.stick th:nth-child(2) { box-shadow: 6px 0 6px -6px rgba(0,0,0,.25); }
   .race-item { grid-template-columns: 1fr auto; }
   .race-item .when { grid-column: 1 / -1; margin-bottom: -6px; }
@@ -294,3 +295,10 @@ tr:has(.name.fav) td { background: color-mix(in srgb, var(--bib) 10%, var(--surf
 @media (max-width: 640px) { .swe-toggle { padding: 6px 9px; } .gender button { padding: 7px 10px; } }
 @media (max-width: 420px) { .swe-label { display: none; } .brand { font-size: 17px; } }
 .filter-note { margin-top: 12px; font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
+.season-select { background: var(--ink-2); color: var(--on-ink); border: 1px solid var(--ink-2); border-radius: 999px; font: 600 13px var(--font-body); padding: 6px 10px; min-height: 34px; }
+@media (max-width: 420px) { .season-select { max-width: 78px; padding: 6px; } }
+[hidden] { display: none !important; }
+.medal { display: inline-block; min-width: 24px; text-align: center; border-radius: 999px; font: 700 13px var(--font-num); padding: 1px 6px; }
+.medal.g { background: color-mix(in srgb, var(--gold) 22%, var(--surface)); }
+.medal.s { background: color-mix(in srgb, var(--silver) 22%, var(--surface)); }
+.medal.b { background: color-mix(in srgb, var(--bronze) 22%, var(--surface)); }

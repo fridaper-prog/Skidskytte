@@ -329,7 +329,11 @@ async function main() {
   all.sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
   const relays = await fetchRelays(text, athletes);
   // Namnlista med rätt stavning, som IBU-hämtaren använder för att översätta "OEBERG Elvira".
-  const names = Object.values(athletes).map(({ name, nat }) => ({ name, nat })).sort((x, y) => x.name.localeCompare(y.name));
+  // Slå ihop med befintlig lista (så att namn från tidigare säsonger finns kvar).
+  const merged = new Map();
+  try { for (const n of JSON.parse(readFileSync('data/names.json', 'utf8'))) merged.set(`${n.nat}|${n.name}`, n); } catch { /* ingen lista än */ }
+  for (const { name, nat } of Object.values(athletes)) merged.set(`${nat}|${name}`, { name, nat });
+  const names = [...merged.values()].sort((x, y) => x.name.localeCompare(y.name));
   await writeSeason('data/names.json', names);
   if (process.argv.includes('--names-only')) { console.log(`Namnlista: ${names.length} åkare.`); return; }
   await writeSeason('data/season.json', {

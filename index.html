@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f1a24">
   <title>Skidskyttestatistik</title>
-  <meta name="description" content="Världscupen i skidskytte – ställningar, resultat, skytte, åktider och vallentider.">
+  <meta name="description" content="Världscupen i skidskytte – ställningar, liveresultat, skytte, åktider, vallentider, stafetter och prognoser.">
+  <meta property="og:title" content="Skidskyttestatistik">
+  <meta property="og:description" content="Världscupen i skidskytte – ställningar, liveresultat, skytte, åktider, vallentider, stafetter och prognoser.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%230f1a24'/><circle cx='16' cy='16' r='10' fill='%23f4f7fa'/><circle cx='16' cy='16' r='7' fill='%2305080b'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,6 +22,7 @@
     <div class="wrap top-inner">
       <a class="brand" href="#oversikt"><span class="target" aria-hidden="true"></span><span>Skidskytte<br><small>Världscupen i siffror</small></span></a>
       <div class="top-tools">
+      <select id="season-select" class="season-select" aria-label="Säsong" hidden></select>
       <button type="button" id="swe-toggle" class="swe-toggle" aria-pressed="false" aria-label="Visa bara svenska åkare" title="Visa bara svenska åkare"><span class="flag-se" aria-hidden="true"></span><span class="swe-label">Sverige</span></button>
       <div class="gender" role="group" aria-label="Klass">
         <button type="button" data-gender="W">Damer</button>
@@ -37,6 +42,7 @@
         <a href="#akare" data-tab="akare">Åkare</a>
         <a href="#jamfor" data-tab="jamfor">Jämför</a>
         <a href="#nationer" data-tab="nationer">Nationer</a>
+        <a href="#mastskap" data-tab="mastskap" hidden>VM</a>
       </nav>
     </div>
   </header>
