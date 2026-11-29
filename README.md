@@ -1,20 +1,24 @@
 # Skidskyttestatistik
 
-En webbplats för att följa världscupen i skidskytte: ställningar, resultat och mycket statistik för både damer och herrar.
+En webbplats för att följa världscupen i skidskytte med liveresultat, ställningar och mycket statistik för damer och herrar.
 
 | Sida | Innehåll |
 |---|---|
-| **Översikt** | Totalledare, träffsäkrast, snabbast i spåret, senaste loppet, nästa lopp |
-| **Världscupen** | Total- och disciplinställningar (sprint, jaktstart, distans, kort distans, masstart), poängutveckling för topp 3, segrar, pallar och snittplacering |
-| **Tävlingar** | Kalender per tävlingsort och fullständiga resultat för varje lopp: tid, skytte per serie, åktid, vallentid och skjuttid, alla med placering |
-| **Skytte** | Träffprocent totalt, liggande och stående, andel nollor, lopp med fullträff, längsta nollsvit och snabbast på mattan |
-| **Spåret** | Rankning på åktid (median i procent efter loppets bästa åktid) och bästa åktid per lopp |
-| **Vallen** | Rangetime per serie, skjuttid och tid in/ut på vallen samt bästa vallentid per lopp |
-| **Åkare** | Sökbar lista och profilsida per åkare: poängkurva, per disciplin och lopp för lopp |
-| **Jämför** | Två åkare sida vid sida, inbördes möten och poängutveckling |
-| **Nationer** | Poäng, segrar, pallar och träffprocent per nation |
+| **Översikt** | Gula nummerlappen, dina favoriter, bästa svensk, senaste lopp och stafett, nästa lopp med favoriter |
+| **Världscupen** | Total- och disciplinställningar, poängutveckling, form (snitt senaste 5) |
+| **Tävlingar** | Kalender med lopp och stafetter. Per lopp: resultat, skytte, åk-/vall-/skjuttid, varvtider, skjutning serie för serie, +/− i jaktstarten. Inför loppet: startlista med form och statistik samt prognos (vinst/pall/topp 10) |
+| **Stafett** | Stafettcuperna (officiella), resultat, sträcktider och skytte sträcka för sträcka |
+| **Skytte / Spåret / Vallen** | Träffprocent, nollor, skjuttid liggande/stående, åktid, sista varvet, vallentid |
+| **Åkare** | Profil med formkurva, poängkurva, säsong för säsong, stafetter, favoritmarkering |
+| **Jämför** | Två åkare sida vid sida |
+| **Nationer** | IBU:s officiella nationscup |
+| **VM/OS** | Mästerskapets program och medaljtabell (syns när säsongen har ett mästerskap) |
 
-Alla tabeller kan sorteras genom att klicka på kolumnrubrikerna. Filter för disciplin och minsta antal lopp finns där det är relevant.
+Övrigt: **Sverige-knappen** i toppfältet filtrerar alla åkartabeller till svenska åkare, och **säsongsväljaren** visar tidigare säsonger.
+
+**Live:** under pågående lopp hämtas resultaten från IBU varje minut (`.github/workflows/live.yml` + `scripts/live.mjs`) och läggs i `live.json` på grenen `live`, som sajten läser varje minut. GitHub startar schemalagda jobb med upp till några minuters fördröjning.
+
+**Prognosen** är sajtens egen modell (Plackett-Luce på säsongens placeringar, med förra säsongen som utgångsläge). Den är inte spelbolagens odds.
 
 ## Så fungerar det
 
