@@ -10,53 +10,89 @@ export const WC_POINTS = [90, 75, 65, 55, 50, 45, 41, 37, 34, 31,
 const pts = (rank) => WC_POINTS[rank - 1] ?? 0;
 const gumbel = () => -Math.log(-Math.log(Math.random() || 1e-12));
 const K = 2.1; // samma styrka som i model.js
-const FORM_SD = 0.9; // osäkerhet i säsongsform (i styrkeskala)
+const FORM_SD = 1.1; // osäkerhet i säsongsform (i styrkeskala)
 const normal = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-12)) * Math.cos(2 * Math.PI * Math.random());
 
 // ---------- Världscupsimulering ----------
 // Spelar resten av säsongen många gånger med prognosmodellen och räknar hur
-// ofta varje åkare vinner totalen. Masstarten tar bara de 30 bästa i ställningen.
-export function simulateWorldCup(season, gender, { prior, sims = 800 } = {}) {
-  const done = season.races.filter((r) => r.gender === gender && r.done);
-  const left = season.races.filter((r) => r.gender === gender && !r.done).sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
-  const current = new Map();
-  for (const r of done) for (const x of r.results) current.set(x.a, (current.get(x.a) ?? 0) + (x.pts || 0));
-  const rate = ratings(season, gender, { prior });
-  // Fältet: alla som startat i år, plus förra säsongens topp 40 som ännu inte startat.
+// ofta varje åkare vinner totalen och varje disciplincup. Masstarten tar bara
+// de 30 bästa i ställningen. asOf: räkna som om bara lopp till och med den
+// tidpunkten var avgjorda (för oddsutvecklingen).
+export const CUP_DISCS = ['SP', 'PU', 'IN', 'MS'];
+const discOf = (d) => (d === 'SI' ? 'IN' : d); // kort distans räknas i distanscupen
+export function simulateWorldCup(season, gender, { prior, sims = 800, asOf } = {}) {
+  const key = (r) => r.start || r.date;
+  const all = season.races.filter((r) => r.gender === gender).sort((a, b) => key(a).localeCompare(key(b)));
+  const isDone = (r) => r.done && (!asOf || key(r) <= asOf);
+  const done = all.filter(isDone), left = all.filter((r) => !isDone(r));
+  const current = new Map(), currentD = Object.fromEntries(CUP_DISCS.map((d) => [d, new Map()]));
+  for (const r of done) for (const x of r.results) {
+    current.set(x.a, (current.get(x.a) ?? 0) + (x.pts || 0));
+    const m = currentD[discOf(r.discipline)];
+    if (m) m.set(x.a, (m.get(x.a) ?? 0) + (x.pts || 0));
+  }
+  const rate = ratings(season, gender, { prior, before: asOf ? `${asOf}~` : undefined });
   const ids = new Set([...current.keys()]);
   if (prior) for (const [id, rank] of prior) if (rank <= 40 && season.athletes[id]?.gender === gender) ids.add(id);
+  if (!ids.size) for (const r of all) for (const x of r.results) ids.add(x.a);
   const field = [...ids];
+  const n = field.length;
   const str = field.map((id) => -K * rate(id).rating);
-  const idx = new Map(field.map((id, i) => [id, i]));
-  const titles = new Float64Array(field.length), top3 = new Float64Array(field.length), sumPts = new Float64Array(field.length);
+  const titles = new Float64Array(n), top3 = new Float64Array(n), sumPts = new Float64Array(n);
+  const discTitles = Object.fromEntries(CUP_DISCS.map((d) => [d, new Float64Array(n)]));
   const order = field.map((_, i) => i);
-  const score = new Float64Array(field.length);
-  const total = new Float64Array(field.length);
+  const score = new Float64Array(n), total = new Float64Array(n);
+  const dTot = Object.fromEntries(CUP_DISCS.map((d) => [d, new Float64Array(n)]));
+  const leftDiscs = new Set(left.map((r) => discOf(r.discipline)));
   for (let s = 0; s < sims; s++) {
-    for (let i = 0; i < field.length; i++) total[i] = current.get(field[i]) ?? 0;
+    for (let i = 0; i < n; i++) {
+      total[i] = current.get(field[i]) ?? 0;
+      for (const d of CUP_DISCS) dTot[d][i] = currentD[d].get(field[i]) ?? 0;
+    }
     // Säsongsform är osäker: varje simulering får sin egen form per åkare.
-    const form = field.map(() => FORM_SD * normal());
-    const strS = str.map((v, i) => v + form[i]);
+    const strS = str.map((v) => v + FORM_SD * normal());
     for (const race of left) {
       let starters = order;
       if (race.discipline === 'MS') starters = [...order].sort((a, b) => total[b] - total[a]).slice(0, 30);
       else if (race.discipline === 'PU') starters = [...order].sort((a, b) => strS[b] - strS[a]).slice(0, 60);
       for (const i of starters) score[i] = strS[i] + gumbel();
       const ranked = [...starters].sort((a, b) => score[b] - score[a]);
-      for (let k = 0; k < Math.min(40, ranked.length); k++) total[ranked[k]] += pts(k + 1);
+      const dt = dTot[discOf(race.discipline)];
+      for (let k = 0; k < Math.min(40, ranked.length); k++) { total[ranked[k]] += pts(k + 1); if (dt) dt[ranked[k]] += pts(k + 1); }
     }
+    let best = 0;
+    for (let i = 1; i < n; i++) if (total[i] > total[best]) best = i;
+    titles[best]++;
     const fin = [...order].sort((a, b) => total[b] - total[a]);
-    titles[fin[0]]++;
-    for (let k = 0; k < 3; k++) top3[fin[k]]++;
-    for (let i = 0; i < field.length; i++) sumPts[i] += total[i];
+    for (let k = 0; k < Math.min(3, n); k++) top3[fin[k]]++;
+    for (let i = 0; i < n; i++) sumPts[i] += total[i];
+    for (const d of CUP_DISCS) {
+      if (!leftDiscs.has(d) && !currentD[d].size) continue;
+      let b = 0;
+      for (let i = 1; i < n; i++) if (dTot[d][i] > dTot[d][b]) b = i;
+      discTitles[d][b]++;
+    }
   }
   return {
-    racesLeft: left.length,
-    rows: field.map((id) => {
-      const i = idx.get(id);
-      return { id, pts: current.get(id) ?? 0, title: titles[i] / sims, top3: top3[i] / sims, expPts: sumPts[i] / sims };
-    }).sort((a, b) => b.title - a.title || b.expPts - a.expPts),
+    racesLeft: left.length, racesDone: done.length,
+    rows: field.map((id, i) => ({
+      id, pts: current.get(id) ?? 0, title: titles[i] / sims, top3: top3[i] / sims, expPts: sumPts[i] / sims,
+      disc: Object.fromEntries(CUP_DISCS.map((d) => [d, discTitles[d][i] / sims])),
+      discPts: Object.fromEntries(CUP_DISCS.map((d) => [d, currentD[d].get(id) ?? 0])),
+    })).sort((a, b) => b.title - a.title || b.expPts - a.expPts),
   };
+}
+
+// Oddsutveckling: chansen att vinna totalen efter varje avgjort lopp.
+export function oddsHistory(season, gender, { prior, sims = 300, ids } = {}) {
+  const key = (r) => r.start || r.date;
+  const done = season.races.filter((r) => r.gender === gender && r.done).sort((a, b) => key(a).localeCompare(key(b)));
+  const points = [{ label: 'Före säsongen', asOf: '0000' }, ...done.map((r) => ({ label: r.date, race: r, asOf: key(r) }))];
+  return points.map((p) => {
+    const res = simulateWorldCup(season, gender, { prior, sims, asOf: p.asOf });
+    const by = new Map(res.rows.map((r) => [r.id, r.title]));
+    return { ...p, probs: Object.fromEntries(ids.map((id) => [id, by.get(id) ?? 0])) };
+  });
 }
 
 // ---------- Sista ståendet ----------

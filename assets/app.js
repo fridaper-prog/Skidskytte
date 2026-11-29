@@ -1,7 +1,7 @@
 import { DISC, DISC_SHORT, prepare, racesFor, aggregate, standings, nations, cumulative, ranked, RELAY_GROUP, RELAY_NAME, relaysFor, relayStandings, relayAthletes, relayShooting } from './stats.js';
 import { startLive, allRaces } from './live.js';
 import { forecast, raceEntries, toOdds } from './model.js';
-import { simulateWorldCup, lastStanding, eloRanking, forecastTrack } from './analysis.js';
+import { simulateWorldCup, oddsHistory, CUP_DISCS, lastStanding, eloRanking, forecastTrack } from './analysis.js';
 import { esc, el, fmtTime, fmtBehind, fmtPct, fmtNum, fmtSec, fmtDate, rankBadge, shotsHtml, relayShotsHtml, barCell, table, lineChart } from './ui.js';
 
 const app = document.getElementById('app');
@@ -40,9 +40,11 @@ const href = (view, arg) => `#${view}${arg ? `-${encodeURIComponent(arg)}` : ''}
 const photoOf = (id) => state.photos?.[id];
 function avatar(id, size = 28) {
   const p = photoOf(id);
-  if (p) return `<img class="avatar" src="${esc(p.src)}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" style="width:${size}px;height:${size}px" title="Foto: ${esc(p.artist)} (${esc(p.license)})" onerror="this.classList.add('broken')">`;
   const ini = nameOf(id).split(/\s+/).map((w) => w[0]).filter(Boolean);
-  return `<span class="avatar ini" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" aria-hidden="true">${esc((ini[0] ?? '') + (ini.at(-1) ?? ''))}</span>`;
+  const initials = `<span class="avatar ini" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px" aria-hidden="true">${esc((ini[0] ?? '') + (ini.at(-1) ?? ''))}</span>`;
+  // Går bilden inte att ladda visas initialerna i stället.
+  if (p) return `<img class="avatar" src="${esc(p.src)}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" style="width:${size}px;height:${size}px" title="Foto: ${esc(p.artist)} (${esc(p.license)})" onerror="this.outerHTML=this.dataset.fallback" data-fallback="${esc(initials)}">`;
+  return initials;
 }
 const whoPic = (id, nat = true) => `<span class="with-pic">${avatar(id)}${who(id, nat)}</span>`;
 const who = (id, nat = true) => `<span class="name${isFav(id) ? ' fav' : ''}">${isFav(id) ? '<span class="star" aria-label="Favorit">★</span>' : ''}<a href="${href('akare', id)}">${esc(nameOf(id))}</a>${nat ? `<span class="nat">${esc(A(id).nat)}</span>` : ''}</span>`;
@@ -264,7 +266,7 @@ function viewStandings() {
   }
   const discCols = disc ? [] : discOptions(false).map(([k]) => ({ key: `d_${k}`, label: DISC_SHORT[k] ?? k, r: true, cls: 'hide-sm', val: (r) => r.byDisc[k]?.pts ?? 0, html: (r) => r.byDisc[k]?.pts ?? '' }));
   if (!disc && state.isCurrent !== false && racesFor(state.season, state.gender).some((r) => !r.done)) {
-    const sim = card('Chans att vinna världscupen', '<p class="muted" style="margin:0">Räknar…</p>', 'Simulering av resten av säsongen');
+    const sim = card('Chans att vinna världscupen', '<p class="muted" style="margin:0">Räknar…</p>', '<a href="#odds">Alla odds</a>');
     out.append(sim);
     later('wcsim', () => simulateWorldCup(state.season, state.gender, { prior: state.prior }), (res) => {
       sim.querySelector('p')?.remove();
@@ -357,6 +359,7 @@ function viewRace(id) {
   }
   const res = race.results;
   const out = el('<div class="stack"></div>');
+  out.append(shareButton(`${race.location} · ${raceTitle(race)} ${race.gender === 'M' ? 'herrar' : 'damer'}`));
   const podium = res.filter((r) => r.rank && r.rank <= 3).sort((a, b) => a.rank - b.rank);
   if (podium.length) {
     const C = ['var(--gold)', 'var(--silver)', 'var(--bronze)'], L = race.live ? ['Leder', '2:a', '3:a'] : ['Guld', 'Silver', 'Brons'];
@@ -635,11 +638,13 @@ function viewAthlete(id) {
   const ph = photoOf(id);
   const head = app.lastChild;
   head.classList.add('profile-head');
-  head.insertAdjacentHTML('afterbegin', `<div class="profile-pic">${ph ? `<img src="${esc(ph.src)}" alt="" width="112" height="112" onerror="this.classList.add('broken')">` : avatar(id, 112)}</div>`);
+  head.insertAdjacentHTML('afterbegin', `<div class="profile-pic">${avatar(id, 112)}</div>`);
   if (ph) head.insertAdjacentHTML('beforeend', `<p class="credit">Foto: <a href="${esc(ph.page)}" target="_blank" rel="noopener">${esc(ph.artist)}</a> · ${esc(ph.license)} · Wikimedia Commons</p>`);
   const favBtn = el(`<button type="button" class="fav-btn${isFav(id) ? ' on' : ''}" aria-pressed="${isFav(id)}">${isFav(id) ? '★ Favorit' : '☆ Lägg till som favorit'}</button>`);
   favBtn.onclick = () => toggleFav(id);
-  app.lastChild.append(favBtn);
+  const btns = el('<div class="btn-row"></div>');
+  btns.append(favBtn, shareButton(nameOf(id)));
+  app.lastChild.append(btns);
   if (!s) {
     const rel = (state.season.relays ?? []).filter((r) => r.status === 'done' && r.results.some((x) => x.team.some((t) => t.a === id)));
     app.append(card(rel.length ? 'Stafetter' : 'Inga starter', rel.length ? `<div class="race-list" style="display:grid;gap:8px">${rel.map((r) => { const res = r.results.find((x) => x.team.some((t) => t.a === id)); return `<a class="race-item" href="${href('stafett', r.id)}"><span class="when">${fmtWhen(r)}</span><span class="what">${esc(r.location)} · ${RELAY_NAME[r.category]}</span><span class="win">${res.rank ? `${res.rank}:a` : esc(res.irm ?? '')}</span></a>`; }).join('')}</div>` : '<p class="muted" style="margin:0">Inga avklarade lopp den här säsongen.</p>'));
@@ -942,6 +947,86 @@ function viewApp() {
 }
 function alertInline(box, msg) { box.querySelector('.inline-msg')?.remove(); box.append(el(`<p class="inline-msg muted" style="margin:8px 0 0">${esc(msg)}</p>`)); }
 
+
+// ---------- Odds ----------
+
+function viewOdds() {
+  app.append(header('Odds', 'Sajtens egna odds, framräknade genom att spela resten av säsongen 800 gånger med prognosmodellen. Uppdateras efter varje lopp. Inte spelbolagens odds.', G()));
+  const out = el('<div class="stack"></div>');
+  const all = racesFor(state.season, state.gender);
+  if (!all.some((r) => !r.done) || state.isCurrent === false) {
+    out.append(card('Säsongen är avgjord', '<p class="muted" style="margin:0">Det finns inga lopp kvar att räkna odds på.</p>'));
+    app.append(out);
+    return;
+  }
+  const main = card('Världscupen totalt', '<p class="muted" style="margin:0">Räknar…</p>');
+  const cups = el('<div class="grid"></div>');
+  const next = all.filter((r) => !r.done).sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date))[0];
+  const nextCard = next && card(`Nästa lopp · ${esc(next.location)}`, table({
+    rows: sw(raceForecast(next)).slice(0, 8), sortKey: 'win', stick: true,
+    cols: [
+      { key: 'n', label: '#', html: (r, i) => i + 1, sort: false },
+      { key: 'a', label: 'Åkare', html: (r) => whoPic(r.a), sort: false },
+      { key: 'win', label: 'Vinner', r: true, html: (r) => `<span class="odds">${fmtOdds(r.win)}</span>` },
+      { key: 'podium', label: 'Pall', r: true, html: (r) => `<span class="odds">${fmtOdds(r.podium)}</span>` },
+      { key: 'top10', label: 'Topp 10', r: true, html: (r) => fmtOdds(r.top10) },
+    ],
+  }), `${esc(raceTitle(next))} · ${fmtWhen(next)} · <a href="${href('tavling', next.id)}">Startlista</a>`);
+  const hist = card('Oddsutveckling', '<p class="muted" style="margin:0">Räknar…</p>', 'Chans att vinna totalen efter varje lopp');
+  out.append(main, cups, nextCard, hist);
+  app.append(out);
+
+  later('wcsim', () => simulateWorldCup(state.season, state.gender, { prior: state.prior }), (res) => {
+    const prevKey = (state.season.races.filter((r) => r.gender === state.gender && r.done).sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))[0]);
+    main.querySelector('p')?.remove();
+    const rows = sw(res.rows.filter((r) => r.title >= 0.002 || r.top3 >= 0.02)).slice(0, 20);
+    const fav = rows[0];
+    main.before(tiles([
+      ['Favorit', fav ? esc(nameOf(fav.id)) : '–', fav ? `odds ${fmtOdds(fav.title)} · ${pct0(fav.title)}` : ''],
+      ['Lopp kvar', res.racesLeft, `${res.racesDone} avgjorda`],
+      ['Bästa svensk', (() => { const s2 = res.rows.find((r) => A(r.id).nat === 'SWE'); return s2 ? esc(nameOf(s2.id)) : '–'; })(), (() => { const s2 = res.rows.find((r) => A(r.id).nat === 'SWE'); return s2 ? `odds ${fmtOdds(s2.title)}` : ''; })()],
+    ]));
+    main.append(table({
+      rows, sortKey: 'title', stick: true,
+      cols: [
+        { key: 'n', label: '#', html: (r, i) => i + 1, sort: false },
+        { key: 'id', label: 'Åkare', html: (r) => whoPic(r.id), sort: false },
+        { key: 'title', label: 'Odds', r: true, html: (r) => `<span class="odds">${fmtOdds(r.title)}</span>` },
+        { key: 'pct', label: 'Chans', r: true, val: (r) => r.title, html: (r) => pct0(r.title) },
+        { key: 'top3', label: 'Topp 3', r: true, html: (r) => fmtOdds(r.top3) },
+        { key: 'pts', label: 'Poäng', r: true },
+      ],
+    }));
+    main.append(el('<p class="muted" style="margin:8px 0 0;font-size:13px">Odds = 1 / chans, utan spelbolagsmarginal. Odds 4,00 betyder 25 % chans. Topp 3 visas också som odds.</p>'));
+    for (const d of CUP_DISCS) {
+      if (!all.some((r) => (r.discipline === d || (d === 'IN' && r.discipline === 'SI')) && !r.done)) continue;
+      const dr = sw([...res.rows].sort((a, b) => b.disc[d] - a.disc[d])).filter((r) => r.disc[d] >= 0.005).slice(0, 5);
+      cups.append(card(`${DISC[d]}cupen`, table({
+        rows: dr, sortKey: 'o',
+        cols: [
+          { key: 'id', label: 'Åkare', html: (r) => who(r.id), sort: false },
+          { key: 'o', label: 'Odds', r: true, val: (r) => r.disc[d], html: (r) => `<span class="odds">${fmtOdds(r.disc[d])}</span>` },
+          { key: 'p', label: 'Poäng', r: true, val: (r) => r.discPts[d], html: (r) => r.discPts[d] },
+        ],
+      })));
+    }
+    // Oddsutveckling för de fem största favoriterna.
+    const ids = res.rows.slice(0, 5).map((r) => r.id);
+    later(`oddshist|${ids.join(',')}`, () => oddsHistory(state.season, state.gender, { prior: state.prior, ids }), (h) => {
+      hist.querySelector('p')?.remove();
+      if (h.length < 2) { hist.append(el('<p class="muted" style="margin:0">Kurvan växer fram efter hand som loppen körs.</p>')); return; }
+      const COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', '#f2a600', '#6a4ce2'];
+      hist.append(lineChart({
+        labels: h.map((p) => (p.race ? fmtDate(p.race.date) : 'Start')),
+        series: ids.map((id, k) => ({ name: nameOf(id), color: COLORS[k], values: h.map((p) => Math.round(p.probs[id] * 100)) })),
+        yFmt: (v) => `${v} %`,
+        tipTitle: (i) => (h[i].race ? `Efter ${h[i].race.location} · ${raceTitle(h[i].race)}` : 'Före säsongen'),
+        tipValue: (k, i) => `${pct0(h[i].probs[ids[k]])} · odds ${fmtOdds(h[i].probs[ids[k]])}`,
+      }));
+    });
+  });
+}
+
 // ---------- Inför loppet ----------
 
 const fmtOdds = (p) => { const o = toOdds(p); return o == null ? '–' : o >= 100 ? Math.round(o).toString() : o.toFixed(2).replace('.', ','); };
@@ -1145,7 +1230,7 @@ function viewRelay(id) {
 const views = {
   oversikt: viewOverview, stallning: viewStandings, tavlingar: viewCalendar, tavling: viewRace,
   skytte: viewShooting, spar: viewCourse, vallen: viewRange, akare: (id) => (id ? viewAthlete(id) : viewAthletes()),
-  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp, nyheter: viewNews, notiser: viewApp,
+  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp, nyheter: viewNews, notiser: viewApp, odds: viewOdds,
 };
 const tabOf = { tavling: 'tavlingar' };
 
@@ -1163,6 +1248,40 @@ function setGender(g, rerender = true) {
   state.gender = g; store.set('gender', g);
   document.querySelectorAll('[data-gender]').forEach((b) => { b.classList.toggle('on', b.dataset.gender === g); b.setAttribute('aria-pressed', b.dataset.gender === g); });
   if (rerender) render(false);
+}
+
+// ---------- Sök ----------
+function openSearch(open = true) {
+  const box = document.getElementById('search');
+  box.hidden = !open;
+  if (open) { const i = document.getElementById('search-input'); i.value = ''; runSearch(''); i.focus(); }
+}
+function runSearch(q) {
+  const ul = document.getElementById('search-results');
+  const t = q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const fold = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (t.length < 2) { ul.innerHTML = '<li class="muted">Skriv minst två bokstäver.</li>'; return; }
+  const ath = Object.entries(state.season.athletes).filter(([, a]) => fold(a.name).includes(t)).slice(0, 8)
+    .map(([id, a]) => ({ h: href('akare', id), html: `${avatar(id, 28)}<span><b>${esc(nameOf(id))}</b> <span class="nat">${esc(a.nat)}</span><br><span class="muted">${a.gender === 'M' ? 'Herrar' : a.gender === 'W' ? 'Damer' : 'Åkare'}</span></span>` }));
+  const races = allRaces(state.season).filter((r) => fold(r.location).includes(t) || fold(r.category ? RELAY_NAME[r.category] : DISC[r.discipline]).includes(t)).slice(0, 6)
+    .map((r) => ({ h: href(r.category ? 'stafett' : 'tavling', r.id), html: `<span class="search-ico">🏁</span><span><b>${esc(r.location)}</b> · ${r.category ? RELAY_NAME[r.category] : `${esc(raceTitle(r))} ${r.gender === 'M' ? 'herrar' : 'damer'}`}<br><span class="muted">${fmtWhen(r)}</span></span>` }));
+  const nats = [...new Set(Object.values(state.season.athletes).map((a) => a.nat))].filter((n) => fold(n).includes(t)).slice(0, 3)
+    .map((n) => ({ h: '#nationer', html: `<span class="search-ico nat">${esc(n)}</span><span><b>${esc(n)}</b><br><span class="muted">Nation</span></span>` }));
+  const all = [...ath, ...races, ...nats];
+  ul.innerHTML = all.length ? all.map((x) => `<li><a href="${x.h}">${x.html}</a></li>`).join('') : '<li class="muted">Inga träffar.</li>';
+}
+
+// Dela en sida (telefonens delningsmeny, annars kopiera länken).
+function shareButton(title) {
+  const b = el('<button type="button" class="fav-btn share-btn">Dela</button>');
+  b.onclick = async () => {
+    const url = location.href;
+    try {
+      if (navigator.share) await navigator.share({ title, text: `${title} – Skidskyttestatistik`, url });
+      else { await navigator.clipboard.writeText(url); b.textContent = 'Länken kopierad'; }
+    } catch { /* avbrutet */ }
+  };
+  return b;
 }
 
 // Utfällbar meny på mobil.
@@ -1310,6 +1429,14 @@ async function init() {
   document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => setGender(b.dataset.gender)));
   setGender(state.gender, false);
   document.querySelector('.menu-btn')?.addEventListener('click', () => setMenu(true));
+  document.getElementById('search-btn').addEventListener('click', () => openSearch(true));
+  document.getElementById('search-close').addEventListener('click', () => openSearch(false));
+  document.getElementById('search').addEventListener('click', (e) => { if (e.target.id === 'search' || e.target.closest('a')) openSearch(false); });
+  document.getElementById('search-input').addEventListener('input', (e) => runSearch(e.target.value));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') openSearch(false);
+    if (e.key === '/' && !e.target.matches('input, select, textarea')) { e.preventDefault(); openSearch(true); }
+  });
   document.querySelector('.side-close')?.addEventListener('click', () => setMenu(false));
   document.querySelector('.nav-backdrop')?.addEventListener('click', () => setMenu(false));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });

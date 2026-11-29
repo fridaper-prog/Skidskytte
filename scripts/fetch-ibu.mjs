@@ -118,7 +118,7 @@ async function main() {
   try { cups.MXRL = ((await api('CupResults', { CupId: `BT${SEASON}SWRLCP__MXRL` })).Rows ?? []).map((r) => ({ nat: r.Nat, rank: Number(r.Rank) || null, score: Number(r.Score) || 0 })); } catch { /* */ }
 
   // Räkna om stavningen för alla när namnlistan har uppdaterats.
-  for (const a of Object.values(athletes)) if (a.ibu) a.name = resolve({ FamilyName: a.ibu[0], GivenName: a.ibu[1], Nat: a.nat });
+  for (const [id, a] of Object.entries(athletes)) if (a.ibu) a.name = resolve({ IBUId: id, FamilyName: a.ibu[0], GivenName: a.ibu[1], Nat: a.nat });
   const byTime = (a, b) => (a.start || a.date).localeCompare(b.start || b.date);
   for (const b of [wc, champ].filter(Boolean)) { b.races.sort(byTime); b.relays.sort(byTime); }
   mkdirSync(dirname(OUT), { recursive: true });

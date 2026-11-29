@@ -55,7 +55,10 @@ export function nameResolver(path = 'data/names.json') {
       byShort.set(`${nat}|${norm(parts.at(-1))}|${norm(parts[0])}`, name);
     }
   }
+  // Egna rättelser: data/name-overrides.json, t.ex. { "BTUKR12345": "Dmytro Pidrutjnyj" }.
+  const overrides = existsSync('data/name-overrides.json') ? JSON.parse(readFileSync('data/name-overrides.json', 'utf8')) : {};
   return (r) => {
+    if (overrides[r.IBUId]) return overrides[r.IBUId];
     const family = r.FamilyName ?? r.Name?.split(' ')[0] ?? '';
     const given = r.GivenName ?? r.Name?.split(' ').slice(1).join(' ') ?? '';
     const nat = r.Nat;

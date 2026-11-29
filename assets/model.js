@@ -26,7 +26,8 @@ export function ratings(season, gender, { before, prior = new Map() } = {}) {
   });
   return (id) => {
     const a = acc.get(id);
-    const base = prior.has(id) ? Math.log(prior.get(id) + 1) : NEUTRAL;
+    // Förra säsongen är ett utgångsläge, inte en sanning: dra den en bit mot neutralt.
+    const base = prior.has(id) ? 0.7 * Math.log(prior.get(id) + 1) + 0.3 * NEUTRAL : NEUTRAL;
     if (!a) return { rating: base, n: 0 };
     return { rating: (a.sum + base * PRIOR_WEIGHT) / (a.w + PRIOR_WEIGHT), n: a.n };
   };

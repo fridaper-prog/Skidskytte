@@ -28,6 +28,7 @@
     <div class="wrap top-inner">
       <a class="brand" href="#oversikt"><span class="target" aria-hidden="true"></span><span>Skidskytte<br><small>Världscupen i siffror</small></span></a>
       <div class="top-tools">
+      <button type="button" id="search-btn" class="icon-btn" aria-label="Sök åkare, lopp och nationer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <select id="season-select" class="season-select" aria-label="Säsong" hidden></select>
       <button type="button" id="swe-toggle" class="swe-toggle" aria-pressed="false" aria-label="Visa bara svenska åkare" title="Visa bara svenska åkare"><span class="flag-se" aria-hidden="true"></span><span class="swe-label">Sverige</span></button>
       <div class="gender" role="group" aria-label="Klass">
@@ -44,6 +45,7 @@
       <a href="#nyheter" data-tab="nyheter">Nyheter</a>
       <p class="side-group">Tävling</p>
       <a href="#stallning" data-tab="stallning">Världscupen</a>
+      <a href="#odds" data-tab="odds">Odds</a>
       <a href="#tavlingar" data-tab="tavlingar">Tävlingar</a>
       <a href="#stafett" data-tab="stafett">Stafett</a>
       <a href="#mastskap" data-tab="mastskap" hidden>VM</a>
@@ -72,6 +74,13 @@
     <button type="button" class="menu-btn" aria-controls="side-nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Meny</span></button>
   </nav>
   <div class="nav-backdrop" hidden></div>
+  <div class="search" id="search" role="dialog" aria-modal="true" aria-label="Sök" hidden>
+    <div class="search-box">
+      <input id="search-input" type="search" placeholder="Sök åkare, ort eller nation" autocomplete="off" aria-label="Sök">
+      <button type="button" class="side-close" id="search-close" aria-label="Stäng sökningen">✕</button>
+      <ul id="search-results" class="search-results" role="listbox"></ul>
+    </div>
+  </div>
   <div id="tip" class="tip" role="status" hidden></div>
 <!--/SHELL-->
   <script type="module" src="assets/app.js"></script>
