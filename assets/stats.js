@@ -28,6 +28,19 @@ export function prepare(season) {
       });
       race[`${key}Best`] = valid[0] ?? null;
     }
+    // Varvtider: placering per varv och bästa varv.
+    const nLaps = Math.max(0, ...race.results.map((r) => r.laps?.length ?? 0));
+    race.lapBest = [];
+    for (let i = 0; i < nLaps; i++) {
+      const v = race.results.filter((r) => r.laps?.[i] != null && !r.irm).sort((a, b) => a.laps[i] - b.laps[i]);
+      race.lapBest[i] = v[0] ? { a: v[0].a, t: v[0].laps[i] } : null;
+      v.forEach((r, k) => { (r.lapRanks ??= [])[i] = k + 1; });
+    }
+    for (const r of race.results) {
+      if (race.discipline === 'PU' && r.startOrder && r.rank) r.gain = r.startOrder - r.rank;
+      const lr = r.lapRanks?.filter(Boolean);
+      if (lr?.length) r.bestLapRank = Math.min(...lr);
+    }
     race.winner = race.results.find((r) => r.rank === 1) ?? null;
   }
   return season;
@@ -45,6 +58,7 @@ function blank(id, athlete) {
     shootTimes: [], shootStageTimes: [], rangeStageTimes: [],
     courseRanks: [], coursePcts: [], courseWins: 0, courseTop10: 0,
     rangeRanks: [], shootRanks: [], cleanRaces: 0, cleanStreak: 0, curStreak: 0, timeline: [],
+    proneShoot: [], standShoot: [], lastLapRanks: [], lapWins: 0, gains: [],
   };
 }
 
@@ -86,6 +100,9 @@ export function aggregate(season, races) {
         if (r.courseRank <= 10) s.courseTop10++;
       }
       if (r.rangeRank) s.rangeRanks.push(r.rangeRank);
+      r.shootStages?.forEach((t, i) => { if (t != null) (race.stages[i] === 'P' ? s.proneShoot : s.standShoot).push(t); });
+      if (r.lapRanks?.length) { const last = r.lapRanks[r.lapRanks.length - 1]; if (last) s.lastLapRanks.push(last); s.lapWins += r.lapRanks.filter((x) => x === 1).length; }
+      if (r.gain != null) s.gains.push(r.gain);
       if (r.shootRank) s.shootRanks.push(r.shootRank);
       s.timeline.push({ race, r, cum: s.pts });
     }
@@ -105,6 +122,13 @@ export function aggregate(season, races) {
     s.avgCoursePct = mean(s.coursePcts);
     s.avgRangeRank = mean(s.rangeRanks);
     s.avgRank = mean(s.ranks);
+    s.avgProneShoot = mean(s.proneShoot);
+    s.avgStandShoot = mean(s.standShoot);
+    s.avgLastLap = mean(s.lastLapRanks);
+    s.avgGain = mean(s.gains);
+    s.totalGain = s.gains.length ? s.gains.reduce((a, b) => a + b, 0) : null;
+    const recent = s.ranks.slice(-5);
+    s.form = recent.length ? mean(recent) : null;
   }
   return map;
 }

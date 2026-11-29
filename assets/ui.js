@@ -112,7 +112,7 @@ export function table({ cols, rows, sortKey, asc = false, limit = 0, rowClass, s
 
 // --- Linjediagram (en y-axel) med hårkors och tooltip ---
 // series: [{ name, color, values: [number|null] }], labels: [string] (x-axel), tipRow(seriesIdx, i) valfri
-export function lineChart({ series, labels, height, yFmt = (v) => v, tipTitle = (i) => labels[i], tipValue }) {
+export function lineChart({ series, labels, height, yFmt = (v) => v, tipTitle = (i) => labels[i], tipValue, invert = false, minY = 0 }) {
   // Rita i containerns verkliga bredd så att texten får rätt storlek i mobilen.
   const avail = (document.getElementById('app')?.clientWidth || 720) - 32;
   const W = Math.max(280, Math.min(1100, avail));
@@ -122,8 +122,9 @@ export function lineChart({ series, labels, height, yFmt = (v) => v, tipTitle = 
   const maxY = niceMax(Math.max(1, ...all));
   const n = labels.length;
   const x = (i) => P.l + (n <= 1 ? 0 : (i / (n - 1)) * (W - P.l - P.r));
-  const y = (v) => H - P.b - (v / maxY) * (H - P.t - P.b);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxY);
+  // invert: lågt värde överst (t.ex. placering, där 1 är bäst).
+  const y = (v) => (invert ? P.t + ((v - minY) / (maxY - minY)) * (H - P.t - P.b) : H - P.b - ((v - minY) / (maxY - minY)) * (H - P.t - P.b));
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(minY + f * (maxY - minY)));
   const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(W / 90))));
   const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(series.map((s) => s.name).join(', '))}">
     <g class="grid">${ticks.map((t) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${P.l - 8}" y="${y(t) + 4}" text-anchor="end">${yFmt(t)}</text>`).join('')}</g>
