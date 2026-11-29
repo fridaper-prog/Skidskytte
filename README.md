@@ -20,6 +20,16 @@ En webbplats för att följa världscupen i skidskytte med liveresultat, ställn
 
 **Prognosen** är sajtens egen modell (Plackett-Luce på säsongens placeringar, med förra säsongen som utgångsläge). Den är inte spelbolagens odds.
 
+## Nytt
+
+- **Odds:** egna odds för totalen, disciplincuperna och nästa lopp, plus hur oddsen ändrats lopp för lopp. Räknas fram genom att simulera resten av säsongen. Inte spelbolagsodds.
+- **Analys:** Elo-ranking över fyra säsonger, sista ståendet i jaktstart/masstart, inbördes möten över alla säsonger, uppföljning av hur prognosen träffat.
+- **App:** kan läggas på hemskärmen (PWA) och fungerar utan uppkoppling för det som redan laddats.
+- **Notiser:** via ntfy (gratis app). Kanal och instruktioner finns under *Notiser och app* på sajten. Skickas 15 min före varje världscuplopp och när loppet är avgjort.
+- **Sök** (förstoringsglaset eller tangenten `/`), **dela-knapp**, **mörkt läge**.
+- **Tester och larm:** datan kontrolleras och alla sidor testas i en riktig webbläsare innan något publiceras. Om något går fel öppnas ett ärende i repot med etiketten `larm` (GitHub skickar notis), och det stängs automatiskt när det fungerar igen.
+- **Namnrättelser:** lägg till `"IBU-id": "Namn"` i `data/name-overrides.json`.
+
 ## Så fungerar det
 
 - Sajten är statisk: `index.html` och `assets/`, utan byggsteg och utan beroenden. All statistik räknas ut i webbläsaren från `data/season.json`.
