@@ -570,7 +570,7 @@ const relayItem = (r, withLoc = true) => {
 };
 
 const natCell = (nat) => `<span class="nat" style="font-size:12px;padding:1px 6px">${esc(nat)}</span>`;
-const teamNames = (res) => res.team.map((t) => `<a href="${href('akare', t.a)}">${esc(nameOf(t.a))}</a>`).join(' · ');
+const teamNames = (res) => res.team.filter((t, i, all) => all.findIndex((x) => x.a === t.a) === i).map((t) => `<a href="${href('akare', t.a)}">${esc(nameOf(t.a))}</a>`).join(' · ');
 const relayTitle = (r) => `${RELAY_NAME[r.category]}${r.km ? ` ${esc(r.km)}` : ''}`;
 const fmtPer = (x) => (x == null ? '–' : x.toFixed(2).replace('.', ','));
 
@@ -664,10 +664,14 @@ function viewRelay(id) {
   if (hasShoot) {
     const legs = race.results.flatMap((r) => r.team.map((t, i) => ({ ...t, leg: i + 1, nat: r.nat, rank: r.rank, pen: t.stages.reduce((a, x) => a + x.pen, 0), spare: t.stages.reduce((a, x) => a + x.spare, 0) })));
     out.append(card('Sträcka för sträcka', table({
-      rows: legs, sortKey: 'spare', asc: true, stick: true,
+      rows: legs, sortKey: legs.some((l) => l.time != null) ? 'time' : 'spare', asc: true, stick: true,
       cols: [
         { key: 'leg', label: 'Str.', r: true },
         { key: 'a', label: 'Åkare', html: (r) => who(r.a), val: (r) => nameOf(r.a) },
+        ...(legs.some((l) => l.time != null) ? [
+          { key: 'time', label: 'Sträcktid', r: true, html: (r) => time(fmtTime(r.time)), asc: true },
+          { key: 'legRank', label: 'Plac.', r: true, asc: true },
+        ] : []),
         { key: 'sh', label: 'Skytte', html: (r) => relayShotsHtml(r.stages), val: (r) => r.spare + r.pen * 3, asc: true },
         { key: 'spare', label: 'Extra', r: true, asc: true },
         { key: 'pen', label: 'Straff', r: true, asc: true },
@@ -736,7 +740,7 @@ async function init() {
   } else if (s.source === 'wikipedia') {
     document.getElementById('banner').innerHTML = `<div class="banner"><b>Källa: Wikipedia.</b> ${(s.coverage?.notes ?? []).map(esc).join(' ')} Åk- och vallentider kommer när IBU-datan är inkopplad.</div>`;
   }
-  const SRC = { ibu: 'IBU / biathlonresults.com', wikipedia: 'de.wikipedia.org (CC BY-SA)', demo: 'demodata' };
+  const SRC = { ibu: 'IBU (bw.biathlonresults.com)', wikipedia: 'de.wikipedia.org (CC BY-SA)', demo: 'demodata' };
   document.getElementById('foot').innerHTML = `Data: ${SRC[s.source] ?? s.source} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}`;
   window.addEventListener('hashchange', () => render());
   let w = window.innerWidth;

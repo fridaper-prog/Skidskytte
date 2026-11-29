@@ -24,21 +24,10 @@ Alla tabeller kan sorteras genom att klicka på kolumnrubrikerna. Filter för di
 
 ### Datakällor
 
-1. **IBU (biathlonresults.com)** – komplett: alla åkare, skytte per serie, åktid, vallentid, skjuttid. Kräver API-nyckel (se nedan).
-2. **Wikipedia (de.wikipedia.org)** – används automatiskt utan nyckel (`scripts/fetch-wikipedia.mjs`). Kalender, placeringar och poäng. För herrar finns hela fältet. För damer listar Wikipedia i nuläget topp 10 och ett urval. Tid och skytte finns för de åkare som listas. Åk- och vallentider finns inte.
+1. **IBU** via `bw.biathlonresults.com/modules/sportapi/api` (`scripts/fetch-ibu.mjs`). Det är samma adress som IBU:s egen sajt biathlonworld.com använder, och den svarar utan nyckel. Ger allt: alla åkare, skytte per serie, åktid, vallentid, skjuttid, stafetter med sträcktider och officiella världscuppoäng. Det är inget officiellt, dokumenterat API och kan ändras eller stängas.
+2. **Wikipedia** (`scripts/fetch-wikipedia.mjs`): reserv om IBU inte svarar. Ger också rätt stavning av namnen (`data/names.json`), eftersom IBU skriver "OEBERG Elvira".
 
-### IBU-nyckel
-
-Hämtaren tar bara världscupen: nivå 1 i IBU:s API och event-id som innehåller `WRLCP`, t.ex. `BT2627SWRLCP01`. IBU-cupen (nivå 2) och juniorcupen räknas inte.
-
-IBU:s API på `biathlonresults.com/modules/sportapi/api` kräver ett `apikey`-huvud. Utan det svarar API:et **401 Unauthorized**. Tills nyckeln är inlagd visar sajten **demodata** med påhittade åkare. En banner på sajten säger det.
-
-Så kopplar du in riktig data:
-
-1. Hämta nyckeln: öppna biathlonresults.com i en datorwebbläsare och öppna utvecklarverktygen (F12). Under fliken **Network** väljer du ett anrop till `sportapi`. Kopiera värdet på `apikey` under *Request Headers*.
-2. I repots *Settings → Secrets and variables → Actions*, lägg till secret **`IBU_API_KEY`** med det värdet.
-   - Valfritt: variabeln `IBU_SEASON` (t.ex. `2627`). Standard är innevarande säsong.
-3. Kör arbetsflödet manuellt (*Actions → Uppdatera data och publicera → Run workflow*). Därefter körs det varje timme under säsongen.
+Arbetsflödet hämtar namnlistan från Wikipedia, sedan IBU, och använder Wikipedia helt om IBU misslyckas. Ingen nyckel behövs. Om IBU senare kräver en nyckel kan den läggas in som hemligheten `IBU_API_KEY`.
 
 Om din källa har ett annat format: skriv ett eget skript som producerar samma `data/season.json` (se nedan). Resten av sajten fungerar oförändrad.
 

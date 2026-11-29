@@ -257,7 +257,7 @@ button.link { border: 0; background: none; color: var(--accent); font: 500 14px 
   .podium { gap: 8px; }
   .pod { padding: 10px; }
   .pod .time { font-size: 18px; }
-  .pod .shots, .pod .nat { display: none; }
+  .pod .shots, .pod .nat, .pod .team { display: none; }
   table.stick td:nth-child(2), table.stick th:nth-child(2) { box-shadow: 6px 0 6px -6px rgba(0,0,0,.25); }
   .race-item { grid-template-columns: 1fr auto; }
   .race-item .when { grid-column: 1 / -1; margin-bottom: -6px; }

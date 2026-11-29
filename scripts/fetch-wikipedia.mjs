@@ -18,7 +18,7 @@ function currentSeason(d = new Date()) {
   const start = d.getUTCMonth() >= 6 ? y : y - 1;
   return `${start}/${String((start + 1) % 100).padStart(2, '0')}`;
 }
-const SEASON = process.argv[2] || process.env.WIKI_SEASON || currentSeason();
+const SEASON = process.argv.slice(2).find((x) => !x.startsWith('--')) || process.env.WIKI_SEASON || currentSeason();
 const UA = 'SkidskytteStats/1.0 (biathlon statistics; hourly during season)';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -328,6 +328,10 @@ async function main() {
   }
   all.sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
   const relays = await fetchRelays(text, athletes);
+  // Namnlista med rätt stavning, som IBU-hämtaren använder för att översätta "OEBERG Elvira".
+  const names = Object.values(athletes).map(({ name, nat }) => ({ name, nat })).sort((x, y) => x.name.localeCompare(y.name));
+  await writeSeason('data/names.json', names);
+  if (process.argv.includes('--names-only')) { console.log(`Namnlista: ${names.length} åkare.`); return; }
   await writeSeason('data/season.json', {
     season: SEASON, seasonId: SEASON.replace('/', ''), source: 'wikipedia', updated: new Date().toISOString(),
     coverage: { analysis: false, notes }, athletes, races: all, relays,

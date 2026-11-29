@@ -42,7 +42,7 @@ export const round1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 // så att det schemalagda arbetsflödet inte committar i onödan.
 export async function writeSeason(path, season) {
   const { readFileSync, writeFileSync, existsSync } = await import('node:fs');
-  const strip = (s) => JSON.stringify({ ...s, updated: null });
+  const strip = (s) => JSON.stringify(Array.isArray(s) ? s : { ...s, updated: null });
   if (existsSync(path)) {
     try {
       if (strip(JSON.parse(readFileSync(path, 'utf8'))) === strip(season)) {
