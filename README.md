@@ -28,6 +28,9 @@ En webbplats för att följa världscupen i skidskytte med liveresultat, ställn
 - **Notiser:** via ntfy (gratis app). Kanal och instruktioner finns under *Notiser och app* på sajten. Skickas 15 min före varje världscuplopp och när loppet är avgjort.
 - **Sök** (förstoringsglaset eller tangenten `/`), **dela-knapp**, **mörkt läge**.
 - **Tester och larm:** datan kontrolleras och alla sidor testas i en riktig webbläsare innan något publiceras. Om något går fel öppnas ett ärende i repot med etiketten `larm` (GitHub skickar notis), och det stängs automatiskt när det fungerar igen.
+- **Arenor och väder:** väder vid start för varje lopp (Open-Meteo, `scripts/fetch-weather.mjs` → `data/weather.json`), arenasidor med segrare, fältets träff och vind, samt varje åkares bästa arenor.
+- **Tipsspel:** tippa pallen i kommande lopp. Tipsen sparas i webbläsaren och delas med en länk; den som öppnar länken får in tipparen i sin liga. Sajtens modell är med som deltagare.
+- **Modellutvärdering:** `node scripts/eval-model.mjs` bakåttestar prognosmodellen på alla säsonger och letar bättre parametrar.
 - **Namnrättelser:** lägg till `"IBU-id": "Namn"` i `data/name-overrides.json`.
 
 ## Så fungerar det
