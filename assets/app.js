@@ -1,5 +1,6 @@
 import { DISC, DISC_SHORT, prepare, racesFor, aggregate, standings, nations, cumulative, ranked, RELAY_GROUP, RELAY_NAME, relaysFor, relayStandings, relayAthletes, relayShooting } from './stats.js';
 import { startLive, allRaces } from './live.js';
+import { forecast, raceEntries, toOdds } from './model.js';
 import { esc, el, fmtTime, fmtBehind, fmtPct, fmtNum, fmtSec, fmtDate, rankBadge, shotsHtml, relayShotsHtml, barCell, table, lineChart } from './ui.js';
 
 const app = document.getElementById('app');
@@ -148,7 +149,9 @@ function viewOverview() {
   blocks.push(grid(shoot, hasAnalysis() ? ski : relayCard || null));
   if (hasAnalysis() && relayCard) blocks.push(relayCard);
   if (next) {
-    blocks.push(card('Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtDate(next.date, true)}${next.start ? ` · ${next.start.slice(11, 16)}` : ''}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span><span class="badge next">Kommande</span></a>`, '<a href="#tavlingar">Hela kalendern</a>'));
+    const fav = raceForecast(next).slice(0, 3);
+    blocks.push(card('Nästa lopp', `<a class="race-item" href="${href('tavling', next.id)}"><span class="when">${fmtDate(next.date, true)}${next.start ? ` · ${new Date(`${next.start}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : ''}</span><span class="what">${esc(next.location)} · ${esc(raceTitle(next))}</span><span class="badge next">${next.startList ? 'Startlista klar' : 'Kommande'}</span></a>
+      ${fav.length ? `<div style="margin-top:10px;display:grid;gap:4px">${fav.map((f, i) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${i + 1}. ${who(f.a)}</span><span class="muted">${pct0(f.win)} · odds ${fmtOdds(f.win)}</span></div>`).join('')}<a href="${href('tavling', next.id)}" style="font-size:14px;margin-top:4px">Favoriter och startlista</a></div>` : ''}`, '<a href="#tavlingar">Hela kalendern</a>'));
   }
   app.append(el('<div class="stack"></div>'));
   app.lastChild.append(...blocks);
@@ -221,7 +224,7 @@ function viewRace(id) {
   if (race.gender !== state.gender) setGender(race.gender, false);
   const liveInfo = race.live ? ` · <span class="live-dot"></span><b>Live</b>, uppdaterad ${new Date(race.liveUpdated).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : '';
   app.append(header(`${esc(race.location)} · ${esc(raceTitle(race))}`, `${fmtDate(race.date, true)}${race.start ? ` · ${new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : ''} · skjutning ${race.stages.map((p) => (p === 'P' ? 'L' : 'S')).join('-')}${liveInfo}`, race.gender === 'M' ? 'Herrar' : 'Damer'));
-  if (!race.results.length) { app.append(card('Inga resultat ännu', '<p class="muted" style="margin:0">Loppet är inte avgjort. Resultaten kommer här efter målgång.</p>')); return; }
+  if (!race.results.length) { viewPreview(race); return; }
   const res = race.results;
   const out = el('<div class="stack"></div>');
   const podium = res.filter((r) => r.rank && r.rank <= 3).sort((a, b) => a.rank - b.rank);
@@ -559,6 +562,75 @@ function viewNations() {
   })));
 }
 
+
+
+// ---------- Inför loppet ----------
+
+const fmtOdds = (p) => { const o = toOdds(p); return o == null ? '–' : o >= 100 ? Math.round(o).toString() : o.toFixed(2).replace('.', ','); };
+const pct0 = (p) => (p >= 0.995 ? '>99 %' : p < 0.005 ? '<1 %' : `${Math.round(p * 100)} %`);
+const clock = (iso) => (iso ? new Date(`${iso}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+const forecastCache = new Map();
+function raceForecast(race) {
+  const key = `${race.id}|${state.season.updated}|${race.startList?.length ?? 0}`;
+  if (!forecastCache.has(key)) forecastCache.set(key, forecast(raceEntries(state.season, race, state.prior)).sort((a, b) => b.win - a.win));
+  return forecastCache.get(key);
+}
+function formOf(agg, id, n = 5) {
+  const t = agg.get(id)?.timeline.filter((x) => x.r.rank).slice(-n) ?? [];
+  return t.length ? t.reduce((a, x) => a + x.r.rank, 0) / t.length : null;
+}
+
+function viewPreview(race) {
+  const out = el('<div class="stack"></div>');
+  const fc = raceForecast(race);
+  const agg = aggregate(state.season, racesFor(state.season, race.gender));
+  const st = new Map(standings(state.season, race.gender).map((x) => [x.id, x._rank]));
+  const hasList = !!race.startList?.length;
+  const first = race.startList?.find((x) => x.order === 1);
+  out.append(tiles([
+    ['Start', race.start ? new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : '–', fmtDate(race.date, true)],
+    ['Startande', hasList ? race.startList.length : '–', hasList ? 'enligt startlistan' : 'startlistan kommer dagen före'],
+    ...(race.discipline === 'PU' && first ? [['Startar först', esc(nameOf(first.a)), 'ledare efter sprinten']] : []),
+    ['Favorit', fc[0] ? esc(nameOf(fc[0].a)) : '–', fc[0] ? `${pct0(fc[0].win)} vinstchans · odds ${fmtOdds(fc[0].win)}` : ''],
+  ]));
+  out.append(card('Favoriter', table({
+    rows: fc.slice(0, 10), sortKey: 'win', stick: true,
+    cols: [
+      { key: 'bib', label: 'Nr', r: true, html: (r) => r.bib ?? '' },
+      { key: 'a', label: 'Åkare', html: (r) => who(r.a), sort: false },
+      { key: 'win', label: 'Vinst', r: true, html: (r) => `${time(pct0(r.win))} <span class="muted">${fmtOdds(r.win)}</span>` },
+      { key: 'podium', label: 'Pall', r: true, html: (r) => `${pct0(r.podium)} <span class="muted">${fmtOdds(r.podium)}</span>` },
+      { key: 'top10', label: 'Topp 10', r: true, html: (r) => pct0(r.top10) },
+    ],
+  }), 'Sajtens modell, inte spelbolagens odds. Grå siffra = odds utan marginal'));
+  if (hasList) {
+    const rows = fc.map((f) => {
+      const s = agg.get(f.a);
+      return { ...f, wc: st.get(f.a) ?? null, form: formOf(agg, f.a), hit: s?.hitPct ?? null, ski: s?.medCoursePct ?? null };
+    });
+    const pursuit = race.discipline === 'PU';
+    out.append(card(pursuit ? 'Startordning' : 'Startlista', table({
+      rows, sortKey: pursuit ? 'order' : 'bib', asc: true, stick: true,
+      cols: [
+        { key: pursuit ? 'order' : 'bib', label: pursuit ? 'Pos' : 'Nr', r: true, html: (r) => (pursuit ? r.order : r.bib) ?? '', asc: true },
+        { key: 'a', label: 'Åkare', html: (r) => who(r.a), val: (r) => nameOf(r.a) },
+        { key: 'start', label: pursuit ? 'Efter' : 'Start', r: true, html: (r) => (pursuit ? (r.gap ? `+${fmtTime(r.gap, 0)}` : '0') : clock(r.start)), val: (r) => r.start, asc: true },
+        { key: 'wc', label: 'VC', r: true, asc: true },
+        { key: 'form', label: 'Form', r: true, html: (r) => fmtNum(r.form), asc: true },
+        { key: 'hit', label: 'Träff', r: true, html: (r) => fmtPct(r.hit, 0) },
+        { key: 'ski', label: 'Åktid', r: true, html: (r) => (r.ski == null ? '–' : `+${fmtNum(r.ski)}%`), asc: true, cls: 'hide-sm' },
+        { key: 'win', label: 'Vinst', r: true, html: (r) => pct0(r.win) },
+      ],
+    }), 'VC = placering i världscupen · Form = snittplacering senaste 5 loppen'));
+  } else {
+    const note = race.discipline === 'MS'
+      ? 'Till masstarten kvalar de 20 bästa i världscupen och de 10 bästa på poäng från tävlingsortens tidigare lopp. Startlistan publiceras dagen före.'
+      : race.discipline === 'PU' ? 'Jaktstarten startas i sprintens resultatordning med tidsskillnaderna från sprinten. Startordningen syns här när sprinten är avgjord.'
+        : 'Startlistan publiceras normalt dagen före loppet och visas här med form och statistik för alla som startar.';
+    out.append(card('Startlista', `<p class="muted" style="margin:0;max-width:65ch">${note}</p>`));
+  }
+  app.append(out);
+}
 
 // ---------- Stafett ----------
 
