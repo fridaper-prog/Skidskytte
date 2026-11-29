@@ -1,8 +1,8 @@
 // Service worker: gör sajten installerbar och användbar utan uppkoppling.
 // Allt från den egna sajten hämtas från nätet i första hand (så att nya
 // resultat alltid syns) och från cachen om nätet inte svarar.
-const CACHE = 'skidskytte-v2';
-const SHELL = ['./', 'index.html', 'assets/style.css', 'assets/app.js', 'assets/ui.js', 'assets/stats.js', 'assets/live.js', 'assets/model.js', 'manifest.webmanifest', 'assets/icons/icon-192.png'];
+const CACHE = 'skidskytte-v3';
+const SHELL = ['./', 'index.html', 'assets/style.css', 'assets/app.js', 'assets/ui.js', 'assets/stats.js', 'assets/live.js', 'assets/model.js', 'assets/analysis.js', 'manifest.webmanifest', 'assets/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

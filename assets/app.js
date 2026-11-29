@@ -1,6 +1,7 @@
 import { DISC, DISC_SHORT, prepare, racesFor, aggregate, standings, nations, cumulative, ranked, RELAY_GROUP, RELAY_NAME, relaysFor, relayStandings, relayAthletes, relayShooting } from './stats.js';
 import { startLive, allRaces } from './live.js';
 import { forecast, raceEntries, toOdds } from './model.js';
+import { simulateWorldCup, lastStanding, eloRanking, forecastTrack } from './analysis.js';
 import { esc, el, fmtTime, fmtBehind, fmtPct, fmtNum, fmtSec, fmtDate, rankBadge, shotsHtml, relayShotsHtml, barCell, table, lineChart } from './ui.js';
 
 const app = document.getElementById('app');
@@ -118,6 +119,15 @@ function fieldPrev(kind, disc) {
   return n ? ` · ${esc(state.prevSeason.season)}: ${fmtPct((h / n) * 100)}` : '';
 }
 const prevNote = () => (state.prevSeason ? `Inom parentes: ${esc(state.prevSeason.season)}` : '');
+
+// Tunga beräkningar görs efter att sidan ritats och sparas tills datan ändras.
+const calcCache = new Map();
+function later(key, compute, fill) {
+  const k = `${key}|${state.season.seasonId}|${state.season.updated}|${state.gender}|${state.prior?.size ?? 0}`;
+  if (calcCache.has(k)) { fill(calcCache.get(k)); return; }
+  setTimeout(() => { const v = compute(); calcCache.set(k, v); fill(v); }, 30);
+}
+const allSeasons = () => Promise.all((state.seasons ?? []).map((e) => fetchSeason(e.file).catch(() => null))).then((l) => l.filter(Boolean));
 
 // ---------- Vyer ----------
 
@@ -253,6 +263,26 @@ function viewStandings() {
     })));
   }
   const discCols = disc ? [] : discOptions(false).map(([k]) => ({ key: `d_${k}`, label: DISC_SHORT[k] ?? k, r: true, cls: 'hide-sm', val: (r) => r.byDisc[k]?.pts ?? 0, html: (r) => r.byDisc[k]?.pts ?? '' }));
+  if (!disc && state.isCurrent !== false && racesFor(state.season, state.gender).some((r) => !r.done)) {
+    const sim = card('Chans att vinna världscupen', '<p class="muted" style="margin:0">Räknar…</p>', 'Simulering av resten av säsongen');
+    out.append(sim);
+    later('wcsim', () => simulateWorldCup(state.season, state.gender, { prior: state.prior }), (res) => {
+      sim.querySelector('p')?.remove();
+      sim.querySelector('.tbl-wrap')?.parentElement.remove();
+      sim.append(table({
+        rows: sw(res.rows.filter((r) => r.title >= 0.005 || r.top3 >= 0.02)).slice(0, 15), sortKey: 'title', stick: true,
+        cols: [
+          { key: 'n', label: '#', html: (r, i) => i + 1, sort: false },
+          { key: 'id', label: 'Åkare', html: (r) => whoPic(r.id), sort: false },
+          { key: 'title', label: 'Vinner', r: true, html: (r) => time(pct0(r.title)) },
+          { key: 'top3', label: 'Topp 3', r: true, html: (r) => pct0(r.top3) },
+          { key: 'pts', label: 'Poäng nu', r: true },
+          { key: 'expPts', label: 'Väntat slut', r: true, html: (r) => Math.round(r.expPts) },
+        ],
+      }));
+      sim.append(el(`<p class="muted" style="margin:8px 0 0;font-size:13px">${res.racesLeft} lopp kvar. Resten av säsongen spelas 800 gånger med prognosmodellen. Ju fler lopp som körs, desto säkrare blir siffrorna.</p>`));
+    });
+  }
   out.append(card('Ställning', table({
     rows: sw(st), sortKey: 'pts', stick: true,
     cols: [
@@ -276,6 +306,22 @@ function viewCalendar() {
   const races = [...racesFor(state.season, state.gender), ...myRelays().map((r) => ({ ...r, relay: true }))]
     .sort((a, b) => a.date.localeCompare(b.date) || (a.start || '').localeCompare(b.start || ''));
   app.append(header('Tävlingar', 'Säsongens världscuplopp, stafetter inräknade.', G()));
+  if (done().length) {
+    const pc = card('Så träffade prognosen', '<p class="muted" style="margin:0">Räknar…</p>', 'Modellens bedömning före varje avgjort lopp');
+    app.append(pc);
+    later('track', () => forecastTrack(state.season, state.gender, state.prior), (tr) => {
+      const n = tr.length, fav = tr.filter((t) => t.favWon).length, top5 = tr.filter((t) => t.winnerModelRank >= 1 && t.winnerModelRank <= 5).length;
+      const avg = tr.reduce((a, t) => a + t.winnerProb, 0) / (n || 1), pod = tr.reduce((a, t) => a + t.podiumHits, 0);
+      pc.querySelector('p')?.remove();
+      pc.append(tiles([
+        ['Favoriten vann', `${fav} av ${n}`, 'modellens största favorit'],
+        ['Vinnaren i topp 5', `${top5} av ${n}`, 'bland modellens favoriter'],
+        ['Vinnarens chans', pct0(avg), 'i snitt före loppet'],
+        ['Rätt på pallen', `${pod} av ${n * 3}`, 'modellens topp 3 som tog pall'],
+      ]));
+    });
+    app.append(el('<div style="height:20px"></div>'));
+  }
   const nextId = races.find((r) => (r.relay ? r.status !== 'done' : !r.done))?.id;
   const byEvent = new Map();
   for (const r of races) { if (!byEvent.has(r.eventId)) byEvent.set(r.eventId, []); byEvent.get(r.eventId).push(r); }
@@ -322,6 +368,14 @@ function viewRace(id) {
   const missN = res.reduce((a, r) => a + (r.misses?.reduce((x, y) => x + y, 0) ?? 0), 0);
   const clean = res.filter((r) => r.misses?.length && r.misses.every((m) => m === 0));
   const analysis = res.some((r) => r.course != null || r.range != null);
+  if (race.done) {
+    const note = el('<p class="muted" style="margin:0;font-size:14px"></p>');
+    out.append(note);
+    later('track', () => forecastTrack(state.season, race.gender, state.prior), (tr) => {
+      const t = tr.find((x) => x.race.id === race.id);
+      if (t) note.innerHTML = `Före loppet var <b>${esc(nameOf(t.favorite))}</b> modellens favorit. ${t.favWon ? 'Favoriten vann.' : `Vinnaren ${esc(nameOf(t.winner))} hade ${pct0(t.winnerProb)} chans (modellens ${t.winnerModelRank}:a).`}`;
+    });
+  }
   if (analysis) out.append(tiles([
     ['Bästa åktid', race.courseBest ? fmtTime(race.courseBest.course) : '–', race.courseBest ? esc(nameOf(race.courseBest.a)) : ''],
     ['Bästa vallentid', race.rangeBest ? fmtTime(race.rangeBest.range) : '–', race.rangeBest ? esc(nameOf(race.rangeBest.a)) : ''],
@@ -415,6 +469,20 @@ function viewShooting() {
       { key: 'shotsTotal', label: 'Skott', r: true, cls: 'hide-sm' },
     ],
   }), [`Minst ${min} lopp · Nollor = andel serier utan bom`, prevNote()].filter(Boolean).join(' · ')));
+  const ls = lastStanding(state.season, state.gender).filter((a) => a.races >= Math.max(1, Math.ceil(min / 2)));
+  if (ls.length) {
+    out.append(card('Sista ståendet', table({
+      rows: sw(ls), sortKey: 'lastPct', stick: true, limit: 15,
+      cols: [
+        { key: 'races', label: 'Lopp', r: true },
+        { key: 'id', label: 'Åkare', html: (r) => who(r.id), val: (r) => nameOf(r.id) },
+        { key: 'lastPct', label: 'Träff sista', r: true, html: (r) => time(fmtPct(r.lastPct, 0)) },
+        { key: 'otherPct', label: 'Övriga serier', r: true, html: (r) => fmtPct(r.otherPct, 0) },
+        { key: 'diff', label: 'Skillnad', r: true, html: (r) => (r.diff == null ? '–' : `<span class="${r.diff > 0 ? 'up' : r.diff < 0 ? 'down' : 'muted'}">${r.diff > 0 ? '+' : r.diff < 0 ? '−' : '±'}${fmtNum(Math.abs(r.diff), 0)}</span>`) },
+        { key: 'cleanPct', label: 'Nolla', r: true, html: (r) => fmtPct(r.cleanPct, 0) },
+      ],
+    }), 'Sista skjutningen i jaktstart och masstart, där loppen ofta avgörs. Skillnad = procentenheter mot åkarens övriga serier'));
+  }
   out.append(card('Snabbast på mattan', table({
     rows: sw(fast), limit: 15, sortKey: 'avgShoot', asc: true, stick: true,
     cols: [
@@ -531,8 +599,27 @@ function viewAthletes() {
     })));
   };
   f.querySelector('input').addEventListener('input', (e) => { state.q = e.target.value; draw(); });
+  const eloCard = card('Ranking (Elo)', '<p class="muted" style="margin:0">Räknar över alla säsonger…</p>', 'Alla lopp sedan 2023/24');
+  allSeasons().then((list) => {
+    const g = state.gender;
+    const rows = eloRanking([...list].reverse(), g).filter((r) => A(r.id)?.gender === g || !A(r.id)?.gender)
+      .filter((r) => state.season.athletes[r.id]); // bara åkare som är med i år
+    rows.forEach((r, i) => { r.pos = i + 1; });
+    eloCard.querySelector('p')?.remove();
+    eloCard.append(table({
+      rows: sw(rows), sortKey: 'elo', stick: true, limit: 20,
+      cols: [
+        { key: 'pos', label: '#', html: (r) => rankBadge(r.pos), asc: true },
+        { key: 'id', label: 'Åkare', html: (r) => whoPic(r.id), val: (r) => nameOf(r.id) },
+        { key: 'elo', label: 'Rating', r: true, html: (r) => time(Math.round(r.elo)) },
+        { key: 'trend', label: 'Senaste 5', r: true, html: (r) => (r.trend == null ? '–' : `<span class="${r.trend > 0 ? 'up' : r.trend < 0 ? 'down' : 'muted'}">${r.trend > 0 ? '+' : r.trend < 0 ? '−' : '±'}${Math.round(Math.abs(r.trend))}</span>`) },
+        { key: 'races', label: 'Lopp', r: true, cls: 'hide-sm' },
+      ],
+    }));
+    eloCard.append(el('<p class="muted" style="margin:8px 0 0;font-size:13px">Elo: varje lopp räknas som möten mot alla andra i loppet. Att slå högt rankade åkare ger mer. Startvärde 1 500.</p>'));
+  });
   const out = el('<div class="stack"></div>');
-  out.append(f, box);
+  out.append(f, eloCard, box);
   app.append(out);
   draw();
 }
@@ -672,6 +759,28 @@ function viewCompare(argId) {
     <div class="l hd">${who(aId, false)}</div><div></div><div class="rt hd">${who(bId, false)}</div>
     ${rows.map(([l, x, y, fmt, dir]) => `<div class="l ${cls(x, y, dir, 0)}">${fmt(x)}</div><div class="lbl">${l}</div><div class="rt ${cls(x, y, dir, 1)}">${fmt(y)}</div>`).join('')}
   </div>`, 'Bättre värde markerat'));
+  const h2h = card('Inbördes möten, alla säsonger', '<p class="muted" style="margin:0">Laddar tidigare säsonger…</p>');
+  out.append(h2h);
+  allSeasons().then((list) => {
+    const rows = list.map((ss) => {
+      let a = 0, b = 0;
+      for (const r of ss.races.filter((x) => x.done)) {
+        const ra = r.results.find((x) => x.a === aId), rb = r.results.find((x) => x.a === bId);
+        if (!ra?.rank || !rb?.rank) continue;
+        if (ra.rank < rb.rank) a++; else b++;
+      }
+      return { season: ss.season, a, b };
+    }).filter((r) => r.a + r.b);
+    h2h.querySelector('p')?.remove();
+    if (!rows.length) { h2h.append(el('<p class="muted" style="margin:0">De har inte mötts i någon säsong i datan.</p>')); return; }
+    const ta = rows.reduce((x, r) => x + r.a, 0), tb = rows.reduce((x, r) => x + r.b, 0);
+    h2h.append(el(`<p style="margin:0 0 8px"><b>${esc(nameOf(aId))} ${ta}</b> – <b>${tb} ${esc(nameOf(bId))}</b> <span class="muted">(gick i mål före den andra)</span></p>`));
+    h2h.append(table({ rows, sortKey: 'season', cols: [
+      { key: 'season', label: 'Säsong' },
+      { key: 'a', label: esc(nameOf(aId)), r: true },
+      { key: 'b', label: esc(nameOf(bId)), r: true },
+    ] }));
+  });
   const ca = cumulative(state.season, state.gender, aId), cb = cumulative(state.season, state.gender, bId);
   if (ca.length > 1) {
     out.append(card('Poängutveckling', lineChart({
