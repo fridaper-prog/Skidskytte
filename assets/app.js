@@ -206,7 +206,7 @@ function careerCard(id) {
 }
 
 // Visas i sidfoten så att man kan se vilken version telefonen kör.
-const APP_VERSION = '29 nov 13.00';
+const APP_VERSION = '29 nov 13.10';
 
 async function init() {
   document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => setGender(b.dataset.gender)));
