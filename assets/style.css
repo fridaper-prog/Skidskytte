@@ -58,6 +58,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
+  padding-top: env(safe-area-inset-top, 0px); /* toppfältet hamnar under klockan, så innehållet börjar under det */
   font: 15px/1.5 var(--font-body);
   -webkit-tap-highlight-color: transparent;
 }
