@@ -70,7 +70,7 @@ function setMenu(open) {
   if (!nav) return;
   nav.classList.toggle('open', open);
   document.querySelector('.nav-backdrop').hidden = !open;
-  document.querySelector('.menu-btn')?.setAttribute('aria-expanded', open);
+  document.querySelectorAll('.menu-btn, .menu-top').forEach((b) => b.setAttribute('aria-expanded', open));
   if (open) nav.querySelector('a.on, a')?.focus();
 }
 
@@ -209,6 +209,7 @@ async function init() {
   document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => setGender(b.dataset.gender)));
   setGender(state.gender, false);
   document.querySelector('.menu-btn')?.addEventListener('click', () => setMenu(true));
+  document.querySelector('.menu-top')?.addEventListener('click', () => setMenu(true));
   document.getElementById('search-btn').addEventListener('click', () => openSearch(true));
   document.getElementById('search-close').addEventListener('click', () => openSearch(false));
   document.getElementById('search').addEventListener('click', (e) => { if (e.target.id === 'search' || e.target.closest('a')) openSearch(false); });
