@@ -1,15 +1,13 @@
 // Fördjupad analys: världscupsimulering, sista ståendet, Elo-ranking och
 // uppföljning av prognosmodellen.
 
-import { ratings, forecast, raceEntries } from './model.js';
+import { ratings, forecast, raceEntries, gumbel, K } from './model.js';
 
 // Världscuppoäng (plats 1–40), från säsongen 2026/27.
 export const WC_POINTS = [90, 75, 65, 55, 50, 45, 41, 37, 34, 31,
   30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11,
   10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const pts = (rank) => WC_POINTS[rank - 1] ?? 0;
-const gumbel = () => -Math.log(-Math.log(Math.random() || 1e-12));
-const K = 2.1; // samma styrka som i model.js
 const FORM_SD = 1.1; // osäkerhet i säsongsform (i styrkeskala)
 const normal = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-12)) * Math.cos(2 * Math.PI * Math.random());
 

@@ -8,7 +8,7 @@
 
 const NEUTRAL = Math.log(45); // en åkare utan meriter antas sluta runt plats 45
 const PRIOR_WEIGHT = 2; // motsvarar två lopp
-const K = 2.1; // hur mycket styrkan slår igenom (högre = säkrare favoriter)
+export const K = 2.1; // hur mycket styrkan slår igenom (högre = säkrare favoriter)
 
 export function ratings(season, gender, { before, prior = new Map() } = {}) {
   const races = season.races
@@ -34,7 +34,7 @@ export function ratings(season, gender, { before, prior = new Map() } = {}) {
 }
 
 // Gumbel-brus ger exakt Plackett-Luce-sannolikheter vid sortering.
-const gumbel = () => -Math.log(-Math.log(Math.random() || 1e-12));
+export const gumbel = () => -Math.log(-Math.log(Math.random() || 1e-12));
 
 export function forecast(entries, { sims = 4000 } = {}) {
   const n = entries.length;
