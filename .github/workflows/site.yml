@@ -47,6 +47,9 @@ jobs:
           done
           node scripts/seasons-index.mjs
 
+      - name: Nyheter (rubriker från RSS)
+        run: node scripts/fetch-news.mjs || echo "Kunde inte hämta nyheter."
+
       - name: Åkarbilder från Wikimedia Commons (förnyas en gång i veckan)
         run: node scripts/fetch-photos.mjs || echo "Kunde inte uppdatera bilderna."
 

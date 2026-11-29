@@ -35,6 +35,7 @@ ${js}
 writeFileSync(join(out, 'index.html'), page);
 copyFileSync('data/season.json', join(out, 'data', 'season.json'));
 // Säsongslistan och tidigare säsonger (om de finns).
+if (existsSync('data/news.json')) copyFileSync('data/news.json', join(out, 'data', 'news.json'));
 if (existsSync('data/seasons.json')) copyFileSync('data/seasons.json', join(out, 'data', 'seasons.json'));
 if (existsSync('data/seasons')) {
   mkdirSync(join(out, 'data', 'seasons'), { recursive: true });

@@ -191,6 +191,8 @@ function viewOverview() {
     ],
   }), `${raceTitle(last)} · <a href="${href('tavling', last.id)}">Hela loppet</a>`);
   blocks.push(grid(stand, latest));
+  const newsItems = (state.news?.items ?? []).filter((n) => !state.swe || n.lang === 'sv');
+  if (newsItems.length) blocks.push(card('Senaste nyheterna', newsList(newsItems.slice(0, 6)), '<a href="#nyheter">Alla nyheter</a>'));
   const shoot = card('Bäst skytte', table({
     rows: shooters, limit: 5, sortKey: 'hitPct',
     cols: [
@@ -576,6 +578,8 @@ function viewAthlete(id) {
       tipValue: (_, i) => `${cum[i].y} p ${cum[i].r ? (cum[i].r.rank ? `(${cum[i].r.rank}:a, +${cum[i].r.pts})` : `(${cum[i].r.irm})`) : '(ej start)'}`,
     })));
   }
+  const myNews = (state.news?.items ?? []).filter((n) => n.athletes.includes(id));
+  if (myNews.length) out.append(card(`Nyheter om ${esc(nameOf(id))}`, newsList(myNews.slice(0, 8))));
   if (state.seasons?.length > 1) out.append(careerCard(id));
   out.append(card('Lopp för lopp', table({
     rows: s.timeline.slice().reverse(), sortKey: 'date', stick: true,
@@ -742,6 +746,40 @@ function viewChamp(id) {
       ${w ? `<span class="win"><span class="dot-gold"></span>${esc(w.nat ?? nameOf(w.a))}</span>` : '<span class="badge">Kommande</span>'}</a>`;
   }).join('');
   out.append(card('Program', `<div class="race-list" style="display:grid;gap:8px">${list}</div>`));
+  app.append(out);
+}
+
+
+// ---------- Nyheter ----------
+
+function ago(iso) {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
+  if (m < 60) return `${Math.max(1, m)} min sedan`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} tim sedan`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'i går' : `${d} dagar sedan`;
+}
+function newsList(items) {
+  if (!items.length) return '<p class="muted" style="margin:0">Inga nyheter just nu.</p>';
+  return `<ul class="news">${items.map((n) => `<li>
+    <a class="news-title" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+    <div class="news-meta"><span>${esc(n.source ?? '')}</span><span>${ago(n.date)}</span>${n.lang === 'en' ? '<span class="nat">EN</span>' : ''}
+      ${n.athletes.filter((id) => state.season.athletes[id]).map((id) => `<a class="chip" href="${href('akare', id)}">${esc(nameOf(id))}</a>`).join('')}</div>
+  </li>`).join('')}</ul>`;
+}
+
+function viewNews() {
+  const items = state.news?.items ?? [];
+  const f = (state.f.news ??= { k: 'alla' });
+  app.append(header('Nyheter', 'Rubriker om skidskytte från svenska och internationella medier. Artiklarna öppnas hos källan.', 'Nyheter'));
+  const out = el('<div class="stack"></div>');
+  const fl = el('<div class="filters"></div>');
+  fl.append(segmented([['alla', 'Alla'], ['sv', 'Svenska'], ['en', 'Engelska'], ['akare', 'Med åkare'], ...(state.favs.size ? [['fav', 'Mina favoriter']] : [])], f.k, (v) => { f.k = v; render(false); }));
+  out.append(fl);
+  const list = items.filter((n) => f.k === 'alla' || n.lang === f.k || (f.k === 'akare' && n.athletes.length) || (f.k === 'fav' && n.athletes.some((id) => state.favs.has(id))))
+    .filter((n) => !state.swe || n.lang === 'sv' || n.athletes.some((id) => A(id).nat === 'SWE'));
+  out.append(card(`${list.length} nyheter`, newsList(list.slice(0, 80)), state.news ? `Uppdaterad ${ago(state.news.updated)}` : 'Laddar…'));
   app.append(out);
 }
 
@@ -948,7 +986,7 @@ function viewRelay(id) {
 const views = {
   oversikt: viewOverview, stallning: viewStandings, tavlingar: viewCalendar, tavling: viewRace,
   skytte: viewShooting, spar: viewCourse, vallen: viewRange, akare: (id) => (id ? viewAthlete(id) : viewAthletes()),
-  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp,
+  jamfor: viewCompare, nationer: viewNations, stafett: viewRelays, mastskap: viewChamp, nyheter: viewNews,
 };
 const tabOf = { tavling: 'tavlingar' };
 
@@ -1114,6 +1152,11 @@ async function init() {
   }
   setupSeasonSelect();
   loadPrior();
+  fetch(`data/news.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d?.items) return;
+    state.news = d;
+    if (!document.activeElement?.matches('input, select')) render(false);
+  }).catch(() => {});
   fetch(`data/photos.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (!d?.photos) return;
     state.photos = d.photos;
