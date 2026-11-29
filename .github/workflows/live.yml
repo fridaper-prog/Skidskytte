@@ -2,7 +2,8 @@ name: Live under lopp
 
 on:
   schedule:
-    # Var 5:e minut under säsongen. Om inget lopp pågår avslutas jobbet direkt.
+    # Var 5:e minut under säsongen (GitHub kör i praktiken mer sällan). Körningen väntar själv
+    # in lopp som startar inom 4,5 timmar och följer dem; annars avslutas den direkt.
     - cron: '*/5 * * 11,12,1,2,3 *'
   workflow_dispatch:
 
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,7 +28,7 @@ jobs:
       - name: Hämta liveresultat varje minut under pågående lopp
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LIVE_MINUTES: 55
+          LIVE_MINUTES: 280
         run: node scripts/live.mjs
       - name: Larma vid fel
         if: failure()

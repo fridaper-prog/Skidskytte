@@ -16,6 +16,8 @@ import { execFileSync } from 'node:child_process';
 import { api, sleep, nameResolver, normalizeIndividual, normalizeRelay, relayCategory, isFinished } from './lib/ibu.mjs';
 
 const LIVE_MINUTES = Number(process.env.LIVE_MINUTES || 55);
+// GitHubs schema startar ofta körningar långt efter utsatt tid (ibland en gång i timmen),
+// så en körning väntar själv in lopp som startar inom körningens tidsram.
 const BEFORE = 15 * 60e3; // börja 15 min före start
 const AFTER = 3 * 3600e3; // längsta tänkbara loppfönster
 const DRY = process.env.LIVE_DRY === '1';
@@ -30,12 +32,18 @@ const inWindow = (r, now = clock()) => {
   return t && now >= t - BEFORE && now <= t + AFTER;
 };
 
-const candidates = schedule.filter((r) => r.start && inWindow(r) && !(r.status === 'done' && r.official && !FORCE));
-if (!candidates.length) {
-  console.log('Inget lopp pågår.');
+const pending = (r) => r.start && !(r.status === 'done' && r.official && !FORCE);
+const windowOpen = (r) => Date.parse(`${r.start}Z`) - BEFORE;
+const deadline = Date.now() + LIVE_MINUTES * 60e3;
+// Nästa lopp vars fönster öppnar innan körningen måste sluta (minst 20 min kvar att följa).
+const nextUp = (now = clock()) => schedule.filter((r) => pending(r) && !inWindow(r, now) && windowOpen(r) > now && windowOpen(r) < now + (deadline - Date.now()) - 20 * 60e3)
+  .sort((a, b) => windowOpen(a) - windowOpen(b))[0];
+const candidates = schedule.filter((r) => pending(r) && inWindow(r));
+if (!candidates.length && !nextUp()) {
+  console.log('Inget lopp pågår eller börjar snart.');
   process.exit(0);
 }
-console.log(`Livefönster: ${candidates.map((r) => r.id).join(', ')}`);
+console.log(candidates.length ? `Livefönster: ${candidates.map((r) => r.id).join(', ')}` : `Väntar på ${nextUp().id} (${nextUp().start} UTC)`);
 
 const resolve = nameResolver();
 const athletes = {};
@@ -110,14 +118,20 @@ function resultMessage(r, results) {
   return `${top}${swe && swe.rank > 3 ? ` · Bästa svensk: ${nameOfId(swe.a)} ${swe.rank}:a` : ''}`;
 }
 
-const started = Date.now();
 const finishedIds = new Set();
 let lastJson = '';
-while (Date.now() - started < LIVE_MINUTES * 60e3) {
+while (Date.now() < deadline) {
   const loopStart = Date.now();
-  const active = schedule.filter((r) => r.start && inWindow(r) && !(r.status === 'done' && r.official && !FORCE));
-  // Sluta när alla lopp i fönstret är klara (de ligger kvar i live.json tills sajten byggts om).
-  if (!active.length || (finishedIds.size && active.every((r) => finishedIds.has(r.id)))) break;
+  const active = schedule.filter((r) => pending(r) && inWindow(r) && !finishedIds.has(r.id));
+  // Inga pågående lopp: vänta in nästa inom körningens tidsram, annars sluta.
+  // (Avgjorda lopp ligger kvar i live.json tills sajten byggts om.)
+  if (!active.length) {
+    const next = nextUp();
+    if (!next || DRY) break;
+    console.log(`Väntar till ${new Date(windowOpen(next)).toISOString()} för ${next.id}`);
+    await sleep(Math.max(1e3, windowOpen(next) - clock()));
+    continue;
+  }
   const out = { updated: new Date().toISOString(), races: [], athletes, sent };
   const comps = {};
   for (const r of active) {
