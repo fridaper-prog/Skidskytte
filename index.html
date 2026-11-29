@@ -21,6 +21,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="assets/style.css">
+  <script>
+    // Återställning: ?reset tar bort sparade filer och appens service worker och laddar om sajten på nytt.
+    if (/[?&]reset/.test(location.search)) {
+      Promise.all([
+        'serviceWorker' in navigator ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : null,
+        'caches' in window ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : null,
+      ]).finally(() => location.replace(location.pathname + '?t=' + Date.now() + '#oversikt'));
+    }
+  </script>
 </head>
 <body>
 <!--SHELL-->
