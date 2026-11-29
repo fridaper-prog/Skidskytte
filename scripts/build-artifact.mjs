@@ -14,7 +14,7 @@ const html = readFileSync('index.html', 'utf8');
 const shell = html.match(/<!--SHELL-->([\s\S]*?)<!--\/SHELL-->/)[1];
 const css = readFileSync('assets/style.css', 'utf8');
 // Slå ihop modulerna: ta bort import-rader och export-nyckelord.
-const js = ['assets/ui.js', 'assets/stats.js', 'assets/app.js']
+const js = ['assets/ui.js', 'assets/stats.js', 'assets/live.js', 'assets/app.js']
   .map((f) => readFileSync(f, 'utf8')
     .replace(/^import .*$/gm, '')
     .replace(/^export \{[^}]*\};?$/gm, '')

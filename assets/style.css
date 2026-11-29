@@ -267,3 +267,9 @@ button.link { border: 0; background: none; color: var(--accent); font: 500 14px 
 @media (prefers-reduced-motion: no-preference) {
   .tabs a, .seg button, .race-item { transition: background-color .15s, border-color .15s, color .15s; }
 }
+
+/* ---------- Live ---------- */
+.live-banner { background: color-mix(in srgb, var(--miss) 12%, var(--surface)); }
+.live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--miss); margin-right: 6px; vertical-align: middle; }
+@media (prefers-reduced-motion: no-preference) { .live-dot { animation: pulse 1.4s ease-in-out infinite; } }
+@keyframes pulse { 50% { opacity: .3; } }

@@ -1,0 +1,30 @@
+name: Live under lopp
+
+on:
+  schedule:
+    # Var 5:e minut under säsongen. Om inget lopp pågår avslutas jobbet direkt.
+    - cron: '*/5 * * 11,12,1,2,3 *'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pusha live.json till grenen "live"
+  actions: write    # starta full uppdatering när ett lopp är klart
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hämta liveresultat varje minut under pågående lopp
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LIVE_MINUTES: 55
+        run: node scripts/live.mjs

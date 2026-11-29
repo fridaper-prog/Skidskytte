@@ -1,4 +1,5 @@
 import { DISC, DISC_SHORT, prepare, racesFor, aggregate, standings, nations, cumulative, ranked, RELAY_GROUP, RELAY_NAME, relaysFor, relayStandings, relayAthletes, relayShooting } from './stats.js';
+import { startLive, allRaces } from './live.js';
 import { esc, el, fmtTime, fmtBehind, fmtPct, fmtNum, fmtSec, fmtDate, rankBadge, shotsHtml, relayShotsHtml, barCell, table, lineChart } from './ui.js';
 
 const app = document.getElementById('app');
@@ -218,13 +219,14 @@ function viewRace(id) {
   const race = state.season.races.find((r) => r.id === id);
   if (!race) { app.append(el('<p>Loppet hittades inte. <a href="#tavlingar">Till kalendern</a></p>')); return; }
   if (race.gender !== state.gender) setGender(race.gender, false);
-  app.append(header(`${esc(race.location)} · ${esc(raceTitle(race))}`, `${fmtDate(race.date, true)} · skjutning ${race.stages.map((p) => (p === 'P' ? 'L' : 'S')).join('-')}`, race.gender === 'M' ? 'Herrar' : 'Damer'));
+  const liveInfo = race.live ? ` · <span class="live-dot"></span><b>Live</b>, uppdaterad ${new Date(race.liveUpdated).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : '';
+  app.append(header(`${esc(race.location)} · ${esc(raceTitle(race))}`, `${fmtDate(race.date, true)}${race.start ? ` · ${new Date(`${race.start}Z`).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : ''} · skjutning ${race.stages.map((p) => (p === 'P' ? 'L' : 'S')).join('-')}${liveInfo}`, race.gender === 'M' ? 'Herrar' : 'Damer'));
   if (!race.results.length) { app.append(card('Inga resultat ännu', '<p class="muted" style="margin:0">Loppet är inte avgjort. Resultaten kommer här efter målgång.</p>')); return; }
   const res = race.results;
   const out = el('<div class="stack"></div>');
   const podium = res.filter((r) => r.rank && r.rank <= 3).sort((a, b) => a.rank - b.rank);
   if (podium.length) {
-    const C = ['var(--gold)', 'var(--silver)', 'var(--bronze)'], L = ['Guld', 'Silver', 'Brons'];
+    const C = ['var(--gold)', 'var(--silver)', 'var(--bronze)'], L = race.live ? ['Leder', '2:a', '3:a'] : ['Guld', 'Silver', 'Brons'];
     out.append(el(`<div class="podium">${podium.map((r) => `<div class="pod" style="--c:${C[r.rank - 1]}">
       <div class="place">${L[r.rank - 1]}</div><div class="who">${who(r.a)}</div>
       <div class="time">${r.rank === 1 ? fmtTime(r.total) : fmtBehind(r.behind)}</div>${shotsHtml(r.misses, race.stages)}</div>`).join('')}</div>`));
@@ -723,6 +725,15 @@ function render(scrollTop = true) {
   window.scrollTo(0, scrollTop ? 0 : y);
 }
 
+function updateLiveBanner() {
+  const live = allRaces(state.season).filter((r) => r.live);
+  let el2 = document.getElementById('live-banner');
+  if (!live.length) { el2?.remove(); return; }
+  if (!el2) { el2 = document.createElement('div'); el2.id = 'live-banner'; el2.className = 'wrap'; document.getElementById('banner').before(el2); }
+  const t = live[0].liveUpdated ? new Date(live[0].liveUpdated).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : '';
+  el2.innerHTML = `<div class="banner live-banner"><span class="live-dot"></span><b>Live</b> ${live.map((r) => `<a href="${href(r.category ? 'stafett' : 'tavling', r.id)}">${esc(r.location)} · ${r.category ? RELAY_NAME[r.category] : `${esc(raceTitle(r))} ${r.gender === 'M' ? 'herrar' : 'damer'}`}</a>`).join(', ')} <span class="muted">· uppdateras varje minut · senast ${t}</span></div>`;
+}
+
 async function init() {
   document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => setGender(b.dataset.gender)));
   setGender(state.gender, false);
@@ -743,6 +754,12 @@ async function init() {
   const SRC = { ibu: 'IBU (bw.biathlonresults.com)', wikipedia: 'de.wikipedia.org (CC BY-SA)', demo: 'demodata' };
   document.getElementById('foot').innerHTML = `Data: ${SRC[s.source] ?? s.source} · uppdaterad ${new Date(s.updated).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}`;
   window.addEventListener('hashchange', () => render());
+  startLive(state, () => {
+    prepare(state.season);
+    updateLiveBanner();
+    // Rita om vyer som visar resultat, men inte medan någon skriver i ett fält.
+    if (!document.activeElement?.matches('input, select')) render(false);
+  });
   let w = window.innerWidth;
   window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - w) > 40) { w = window.innerWidth; render(false); } });
   render();
